@@ -1,0 +1,64 @@
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+strategy:
+  type: Recreate
+
+image:
+  repository: ghcr.io/yw0nam/yui-memory
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8090
+
+config:
+  addr: ":8090"
+  vaultRoot: /vault
+  dataDir: /data
+  embedBaseUrl: ""
+  embedModel: ""
+  embedDim: 0
+  rerankBaseUrl: ""
+  rerankModel: ""
+
+secret:
+  create: true
+  apiKeysJson: ""
+  embedApiKey: ""
+  rerankApiKey: ""
+
+persistence:
+  vault:
+    size: 1Gi
+    storageClassName: ""
+  data:
+    size: 1Gi
+    storageClassName: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+probes:
+  liveness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    initialDelaySeconds: 2
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

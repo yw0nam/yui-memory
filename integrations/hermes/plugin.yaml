@@ -1,0 +1,12 @@
+name: yui-memory
+version: 0.1.0
+description: Thin yui-memory REST memory provider for Hermes Agent
+entrypoint: yui_memory:register
+kind: memory
+config:
+  base_url:
+    env: YUI_MEMORY_URL
+  api_key:
+    env: YUI_MEMORY_API_KEY
+  timeout_ms:
+    default: 800

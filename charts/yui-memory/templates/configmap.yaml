@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "yui-memory.fullname" . }}
+  labels:
+    {{- include "yui-memory.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    addr: {{ .Values.config.addr | quote }}
+    vault_root: {{ .Values.config.vaultRoot | quote }}
+    data_dir: {{ .Values.config.dataDir | quote }}
+    embed_base_url: {{ .Values.config.embedBaseUrl | quote }}
+    embed_model: {{ .Values.config.embedModel | quote }}
+    embed_dim: {{ .Values.config.embedDim }}
+    rerank_base_url: {{ .Values.config.rerankBaseUrl | quote }}
+    rerank_model: {{ .Values.config.rerankModel | quote }}
+  YUI_MEMORY_ADDR: {{ .Values.config.addr | quote }}
+  YUI_MEMORY_VAULT_ROOT: {{ .Values.config.vaultRoot | quote }}
+  YUI_MEMORY_DATA_DIR: {{ .Values.config.dataDir | quote }}
+  YUI_MEMORY_CONFIG: "/etc/yui-memory/config.yaml"
+  {{- if .Values.config.embedBaseUrl }}
+  YUI_MEMORY_EMBED_BASE_URL: {{ .Values.config.embedBaseUrl | quote }}
+  {{- end }}
+  {{- if .Values.config.embedModel }}
+  YUI_MEMORY_EMBED_MODEL: {{ .Values.config.embedModel | quote }}
+  {{- end }}
+  {{- if gt (int .Values.config.embedDim) 0 }}
+  YUI_MEMORY_EMBED_DIM: {{ .Values.config.embedDim | quote }}
+  {{- end }}
+  {{- if .Values.config.rerankBaseUrl }}
+  YUI_MEMORY_RERANK_BASE_URL: {{ .Values.config.rerankBaseUrl | quote }}
+  {{- end }}
+  {{- if .Values.config.rerankModel }}
+  YUI_MEMORY_RERANK_MODEL: {{ .Values.config.rerankModel | quote }}
+  {{- end }}

@@ -1,0 +1,26 @@
+{
+  "id": "yui-memory",
+  "name": "Yui Memory",
+  "version": "0.1.0",
+  "description": "Thin OpenClaw memory plugin adapter for yui-memory",
+  "kind": "memory",
+  "memoryBackends": true,
+  "entry": "./src/index.ts",
+  "main": "./dist/index.js",
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "baseUrl": {
+        "type": "string"
+      },
+      "apiKey": {
+        "type": "string"
+      },
+      "timeoutMs": {
+        "type": "number",
+        "default": 800
+      }
+    },
+    "required": ["baseUrl"]
+  }
+}

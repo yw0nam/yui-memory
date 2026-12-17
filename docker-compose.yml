@@ -1,0 +1,16 @@
+services:
+  yui-memory:
+    build: .
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      YUI_MEMORY_ADDR: ":8090"
+      YUI_MEMORY_VAULT_ROOT: "/vault"
+      YUI_MEMORY_DATA_DIR: "/data"
+      YUI_MEMORY_CONFIG: "/etc/yui-memory/config.yaml"
+    volumes:
+      - ./local-vault:/vault
+      - ./local-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

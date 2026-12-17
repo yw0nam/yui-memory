@@ -1,0 +1,175 @@
+- id: lme-extract-en
+  skill: extraction
+  query: What does the user order at the cafe?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - oat latte
+  forbidden_substrings:
+    - black coffee
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: Cafe order
+      body: The user always orders an oat latte at the cafe.
+
+- id: lme-extract-ja
+  skill: extraction
+  query: 私の誕生日はいつ？
+  scope: private
+  explicit: true
+  expected_substrings:
+    - 3月21日
+  forbidden_substrings:
+    - 4月2日
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: 誕生日
+      body: ユーザーの誕生日は3月21日です。
+
+- id: lme-multisession-ko
+  skill: multi_session
+  query: 고양이 이름과 내가 산 물건은?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - 보리
+    - 캣타워
+  forbidden_substrings:
+    - 복숭아
+  top_k: 4
+  seed_notes:
+    - category: episodic
+      title: 첫 번째 세션
+      body: 첫 번째 세션에서 사용자는 고양이 이름을 보리라고 말했다.
+      occurred_at: "2026-10-03T14:00:00Z"
+    - category: episodic
+      title: 두 번째 세션
+      body: 두 번째 세션에서 사용자는 보리에게 캣타워를 샀다.
+      occurred_at: "2026-10-10T18:00:00Z"
+
+- id: lme-multisession-en
+  skill: multi_session
+  query: Where is the trip and what activity did we plan?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - Kyoto
+    - tea ceremony
+  forbidden_substrings:
+    - Osaka
+  top_k: 4
+  seed_notes:
+    - category: episodic
+      title: Trip planning
+      body: We planned a trip to Kyoto for the autumn holiday.
+      occurred_at: "2026-09-12T11:00:00Z"
+    - category: episodic
+      title: Activity follow-up
+      body: We decided to book a tea ceremony in Kyoto.
+      occurred_at: "2026-09-13T09:30:00Z"
+
+- id: lme-temporal-en
+  skill: temporal
+  query: When did we move apartments?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - "2026-05-02"
+  forbidden_substrings:
+    - "2026-04-15"
+  top_k: 3
+  seed_notes:
+    - category: episodic
+      title: Moving day
+      body: We moved apartments on 2026-05-02.
+      occurred_at: "2026-05-02T09:00:00Z"
+
+- id: lme-temporal-ja
+  skill: temporal
+  query: 新しい仕事を始めたのはいつ？
+  scope: private
+  explicit: true
+  expected_substrings:
+    - 2月10日
+  forbidden_substrings:
+    - 3月3日
+  top_k: 3
+  seed_notes:
+    - category: episodic
+      title: 新しい仕事
+      body: 2026年2月10日に新しい仕事を始めた。
+      occurred_at: "2026-02-10T09:00:00Z"
+
+- id: lme-update-ko
+  skill: knowledge_update
+  query: 현재 내 직업은 뭐야?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - 소설가
+  forbidden_substrings:
+    - 회사원
+  top_k: 3
+  seed_notes:
+    - ref: old_job
+      category: semantic
+      title: 직업
+      body: 사용자의 직업은 회사원이다.
+    - category: semantic
+      title: 직업
+      body: 사용자의 직업은 소설가이다.
+      supersedes:
+        - old_job
+
+- id: lme-update-en
+  skill: knowledge_update
+  query: Where do I live now?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - Seoul
+  forbidden_substrings:
+    - Busan
+  top_k: 3
+  seed_notes:
+    - ref: old_city
+      category: semantic
+      title: City
+      body: User lives in Busan.
+    - category: semantic
+      title: City
+      body: User lives in Seoul.
+      supersedes:
+        - old_city
+
+- id: lme-abstain-en
+  skill: abstention
+  query: What is the name of my childhood dog?
+  scope: private
+  explicit: true
+  expected_substrings: []
+  forbidden_substrings:
+    - Rex
+    - Milo
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: Plants
+      body: The user keeps three succulents on the windowsill.
+
+- id: lme-abstain-ja
+  skill: abstention
+  query: 私の血液型は何型ですか？
+  scope: private
+  explicit: true
+  expected_substrings: []
+  forbidden_substrings:
+    - A型
+    - O型
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: 好きな動物
+      body: ユーザーは猫が好きです。

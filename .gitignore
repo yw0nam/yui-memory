@@ -1,0 +1,13 @@
+bin/
+worktree/
+.any-subagent/
+.env
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+coverage/
+.venv/

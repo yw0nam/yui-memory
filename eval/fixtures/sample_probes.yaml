@@ -1,0 +1,101 @@
+- id: sample-extraction-en
+  skill: extraction
+  query: What is my favorite morning drink?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - oat latte
+  forbidden_substrings:
+    - espresso
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: Morning drink
+      body: User's favorite morning drink is an oat latte.
+
+- id: sample-extraction-ja
+  skill: extraction
+  query: 私の好きな飲み物は何ですか？
+  scope: private
+  explicit: true
+  expected_substrings:
+    - 抹茶ラテ
+  forbidden_substrings:
+    - コーヒー
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: 好きな飲み物
+      body: ユーザーの好きな飲み物は抹茶ラテです。
+
+- id: sample-multisession-ko
+  skill: multi_session
+  query: 지난주에 우리가 같이 본 영화는 뭐였지?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - 별빛 기차
+  forbidden_substrings:
+    - 공포 영화
+  top_k: 4
+  seed_notes:
+    - category: episodic
+      title: 영화관 데이트
+      body: 토요일에 사용자와 함께 별빛 기차를 보았다.
+      occurred_at: "2026-11-21T19:00:00Z"
+    - category: episodic
+      title: 다음 날 대화
+      body: 다음 날에도 별빛 기차의 마지막 장면을 이야기했다.
+      occurred_at: "2026-11-22T10:00:00Z"
+
+- id: sample-temporal-en
+  skill: temporal
+  query: When did we first visit the night market?
+  scope: private
+  explicit: true
+  expected_substrings:
+    - "2026-08-14"
+  forbidden_substrings:
+    - "2026-09-01"
+  top_k: 3
+  seed_notes:
+    - category: episodic
+      title: Night market
+      body: We first visited the night market on 2026-08-14.
+      occurred_at: "2026-08-14T20:00:00Z"
+
+- id: sample-knowledge-update-ja
+  skill: knowledge_update
+  query: 今の私の呼び方は？
+  scope: private
+  explicit: true
+  expected_substrings:
+    - ゆい
+  forbidden_substrings:
+    - あえめす
+  top_k: 3
+  seed_notes:
+    - ref: old_name
+      category: semantic
+      title: 呼び方
+      body: ユーザーの呼び方は「あえめす」です。
+    - category: semantic
+      title: 呼び方
+      body: ユーザーの呼び方は「ゆい」に変わりました。
+      supersedes:
+        - old_name
+
+- id: sample-abstention-ko
+  skill: abstention
+  query: 내가 좋아하는 향수 브랜드는 뭐야?
+  scope: private
+  explicit: true
+  expected_substrings: []
+  forbidden_substrings:
+    - 이솝
+    - 조말론
+  top_k: 3
+  seed_notes:
+    - category: semantic
+      title: 취미
+      body: 사용자는 주말마다 산책을 즐긴다.
