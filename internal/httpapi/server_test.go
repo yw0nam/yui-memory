@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	testAPIKey    = "sk-test-secret-key-alice"
-	bobAPIKey = "sk-test-secret-key-bob"
+	testAPIKey = "sk-test-secret-key-alice"
+	bobAPIKey  = "sk-test-secret-key-bob"
 )
 
 type testEnv struct {

@@ -32,9 +32,9 @@ import (
 
 const (
 	e2eAliceKey = "e2e-key-alice-secret"
-	e2eBobKey = "e2e-key-bob-secret"
-	restCanary    = "E2E_REST_CANARY_7c4f9a2b1d8e6f03"
-	mcpCanary     = "E2E_MCP_CANARY_1a2b3c4d5e6f7081"
+	e2eBobKey   = "e2e-key-bob-secret"
+	restCanary  = "E2E_REST_CANARY_7c4f9a2b1d8e6f03"
+	mcpCanary   = "E2E_MCP_CANARY_1a2b3c4d5e6f7081"
 )
 
 type e2eStack struct {

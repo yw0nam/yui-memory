@@ -1,6 +1,5 @@
 # Grandfathered production files pending modularization refactor.
 # Ratchet rules: cap must match exact line count (never grow; tighten if shrunk; delete entry once <= MAX_LINES).
-internal/vault/store.go 1094
 internal/index/store.go 945
 internal/index/recall.go 800
 internal/index/schema.go 516

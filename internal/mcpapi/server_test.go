@@ -25,7 +25,7 @@ import (
 
 const (
 	aliceKey = "mcp-key-alice"
-	bobKey = "mcp-key-bob"
+	bobKey   = "mcp-key-bob"
 )
 
 type mcpTestEnv struct {
