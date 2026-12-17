@@ -3,20 +3,15 @@ package index
 import (
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/url"
 	"path"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"time"
-	"unicode"
 
-	"golang.org/x/text/unicode/norm"
 	_ "modernc.org/sqlite"     // Register pure-Go SQLite driver.
 	_ "modernc.org/sqlite/vec" // Register pure-Go sqlite-vec extension.
 
@@ -42,22 +37,6 @@ const (
 	walCheckpointTries   = 100
 	vecSchemaPartitioned = "partitioned_v1"
 )
-
-type Embedder interface {
-	Model() string
-	Dim() int
-	Embed(ctx context.Context, text string) ([]float32, error)
-}
-
-type Reranker interface {
-	Rerank(ctx context.Context, query string, docs []string) ([]model.RerankScore, error)
-}
-
-type Options struct {
-	Embedder     Embedder
-	Reranker     Reranker
-	RemindWindow time.Duration
-}
 
 var schemaStatements = []string{
 	`CREATE TABLE IF NOT EXISTS index_meta (
@@ -123,6 +102,21 @@ const secureDeleteFTS = `INSERT INTO notes_fts(notes_fts, rank) VALUES('secure-d
 
 func createVecTableSQL(dim int) string {
 	return fmt.Sprintf(`CREATE VIRTUAL TABLE notes_vec USING vec0(note_id INTEGER PRIMARY KEY, character TEXT PARTITION KEY, embedding float[%d] distance_metric=cosine)`, dim)
+}
+
+func initBaseSchema(ctx context.Context, db *sql.DB) error {
+	for _, stmt := range schemaStatements {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("index: init schema: %w", err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, secureDeleteFTS); err != nil {
+		return fmt.Errorf("index: enable fts secure-delete: %w", err)
+	}
+	if err := setMeta(ctx, db, "schema_version", schemaVersion); err != nil {
+		return fmt.Errorf("index: write schema version: %w", err)
+	}
+	return nil
 }
 
 func openDSN(dbPath string, reader bool) string {
@@ -285,160 +279,6 @@ func nullMillisToTime(value sql.NullInt64) *time.Time {
 	return &t
 }
 
-func l2Normalize(vec []float32) ([]float32, bool) {
-	if len(vec) == 0 {
-		return nil, false
-	}
-	var sumSquares float64
-	for _, value := range vec {
-		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
-			return nil, false
-		}
-		sumSquares += float64(value) * float64(value)
-	}
-	if sumSquares == 0 {
-		return nil, false
-	}
-	norm := math.Sqrt(sumSquares)
-	out := make([]float32, len(vec))
-	for i, value := range vec {
-		out[i] = float32(float64(value) / norm)
-	}
-	return out, true
-}
-
-func encodeVector(vec []float32) []byte {
-	buf := make([]byte, 4*len(vec))
-	for i, value := range vec {
-		binary.LittleEndian.PutUint32(buf[4*i:], math.Float32bits(value))
-	}
-	return buf
-}
-
-func isCJK(r rune) bool {
-	return unicode.Is(unicode.Han, r) ||
-		unicode.Is(unicode.Hiragana, r) ||
-		unicode.Is(unicode.Katakana, r) ||
-		unicode.Is(unicode.Hangul, r)
-}
-
-func queryTokens(raw string) (ftsTerms, shortTerms []string) {
-	seenFTS := make(map[string]struct{})
-	addFTS := func(term string) {
-		if len(ftsTerms) >= 48 {
-			return
-		}
-		if _, ok := seenFTS[term]; ok {
-			return
-		}
-		seenFTS[term] = struct{}{}
-		ftsTerms = append(ftsTerms, term)
-	}
-	seenShort := make(map[string]struct{})
-	addShort := func(term string) {
-		runes := []rune(term)
-		if len(runes) == 0 || len(runes) > 2 {
-			return
-		}
-		for _, r := range runes {
-			if !isCJK(r) {
-				return
-			}
-		}
-		if _, ok := seenShort[term]; ok {
-			return
-		}
-		seenShort[term] = struct{}{}
-		shortTerms = append(shortTerms, term)
-	}
-	var cjk, word []rune
-	flushCJK := func() {
-		if len(cjk) == 0 {
-			return
-		}
-		if len(cjk) >= 3 {
-			for i := 0; i+3 <= len(cjk); i++ {
-				addFTS(string(cjk[i : i+3]))
-			}
-		} else {
-			addShort(string(cjk))
-		}
-		cjk = cjk[:0]
-	}
-	flushWord := func() {
-		if len(word) == 0 {
-			return
-		}
-		lower := strings.ToLower(string(word))
-		if len([]rune(lower)) >= 3 {
-			addFTS(lower)
-		}
-		word = word[:0]
-	}
-	for _, r := range raw {
-		switch {
-		case isCJK(r):
-			flushWord()
-			cjk = append(cjk, r)
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			flushCJK()
-			word = append(word, r)
-		default:
-			flushCJK()
-			flushWord()
-		}
-	}
-	flushCJK()
-	flushWord()
-	return ftsTerms, shortTerms
-}
-
-func buildFTSQuery(terms []string) string {
-	quoted := make([]string, 0, len(terms))
-	for _, term := range terms {
-		quoted = append(quoted, `"`+strings.ReplaceAll(term, `"`, `""`)+`"`)
-	}
-	return strings.Join(quoted, " OR ")
-}
-
-func isNilInterface(value any) bool {
-	if value == nil {
-		return true
-	}
-	rv := reflect.ValueOf(value)
-	switch rv.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return rv.IsNil()
-	}
-	return false
-}
-
-func estimateTokens(text string) int {
-	count := 0
-	for _, r := range text {
-		if !unicode.IsSpace(r) {
-			count++
-		}
-	}
-	if count == 0 {
-		return 0
-	}
-	return (count + 3) / 4
-}
-
-func truncateToTokenCap(text string, capTokens int) string {
-	maxRunes := capTokens * 4
-	runes := []rune(text)
-	if len(runes) <= maxRunes {
-		return text
-	}
-	return string(runes[:maxRunes])
-}
-
-func normalizeMatchText(value string) string {
-	return strings.ToLower(norm.NFKC.String(value))
-}
-
 func cleanRelPath(relPath string) string {
 	cleaned := path.Clean(strings.ReplaceAll(relPath, `\`, "/"))
 	cleaned = strings.TrimLeft(cleaned, "/")
@@ -446,71 +286,4 @@ func cleanRelPath(relPath string) string {
 		return ""
 	}
 	return cleaned
-}
-
-type categoryFilter struct {
-	active bool
-	cats   []model.Category
-	set    map[model.Category]struct{}
-}
-
-func newCategoryFilter(categories []model.Category) categoryFilter {
-	if len(categories) == 0 {
-		return categoryFilter{}
-	}
-	filter := categoryFilter{active: true, set: make(map[model.Category]struct{}, len(categories))}
-	for _, cat := range categories {
-		if cat == "" {
-			continue
-		}
-		if _, ok := filter.set[cat]; ok {
-			continue
-		}
-		filter.set[cat] = struct{}{}
-		filter.cats = append(filter.cats, cat)
-	}
-	if len(filter.set) == 0 {
-		return categoryFilter{}
-	}
-	return filter
-}
-
-func (f categoryFilter) allows(cat model.Category) bool {
-	if !f.active {
-		return cat != model.CategoryDreams
-	}
-	_, ok := f.set[cat]
-	return ok
-}
-
-func (f categoryFilter) sqlClause(alias string) (string, []any) {
-	prefix := ""
-	if alias != "" {
-		prefix = alias + "."
-	}
-	if !f.active {
-		return " AND " + prefix + "category != 'dreams'", nil
-	}
-	placeholders := make([]string, 0, len(f.cats))
-	args := make([]any, 0, len(f.cats))
-	for _, cat := range f.cats {
-		placeholders = append(placeholders, "?")
-		args = append(args, string(cat))
-	}
-	return " AND " + prefix + "category IN (" + strings.Join(placeholders, ", ") + ")", args
-}
-
-func placeholders(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
-}
-
-func stringArgs(values []string) []any {
-	args := make([]any, len(values))
-	for i, value := range values {
-		args[i] = value
-	}
-	return args
 }

@@ -44,7 +44,7 @@ A review checks every diff against the rules in `AGENTS.md`, the rules above, an
 - Vault isolation and `SOUL.md` immutability. Every character file operation runs through `os.OpenRoot` scoped to that character vault; API writes to `core/SOUL.md` and cross-character writes must return 403.
 - Zero PII in repo. Diffs, tests, fixtures, ADRs, and docs contain zero personal data, real user/character names, local home paths/usernames, internal hostnames/IPs, secrets, or owner-decision labels; only synthetic placeholders (`alice`, `bob`, `charlie`).
 - Privacy and log hygiene. Never log note bodies, diffs, or API keys at any log level; keep `.git/` out of the watcher and keep `index.db` 100% disposable.
-- Keep production files and functions modular: split by cohesive concern within the package (CI caps production files at 450 lines via `hack/check-file-size.sh` with a self-tightening allowlist in `hack/file-size-allowlist.txt`, and `.golangci.yml` enforces `funlen` ≤80 lines / 55 statements and `gocognit` ≤25 on non-test Go code except the temporary grandfathered paths listed in `.golangci.yml`). Do not introduce shallow pass-through packages just to dodge a line cap.
+- Keep production files and functions modular: split by cohesive concern within the package (CI caps production files at 450 lines via `hack/check-file-size.sh`, and `.golangci.yml` enforces `funlen` ≤80 lines / 55 statements and `gocognit` ≤25 on all non-test Go code with zero grandfathered exceptions). Do not introduce shallow pass-through packages just to dodge a line cap.
 - Obsidian frontmatter round-trip safety. Preserve unknown YAML keys (`aliases`, `cssclasses`, custom properties) via `yaml.Node` on updates.
 
 ## Finding your way

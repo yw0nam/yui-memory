@@ -120,16 +120,6 @@ linters:
         linters:
           - funlen
           - gocognit
-      # Temporary grandfathered complexity exclusions pending follow-up modularization PRs.
-      # Measured offenders (lines/stmts/gocognit):
-      #   internal/index/recall.go: Recall (284L/217S/188), graphFor (83L/71S/37), searchFallback (32), deterministicEntries (29), charCacheFor (27)
-      #   internal/index/store.go: rebuildVectors (151L/119S/69), Open (143L/110S/56), Rebuild (114L/97S/52), rebuildEdgesTx (83L/66S/46), DeleteNote (26)
-      #   internal/index/schema.go: queryTokens (30)
-      # Remove each path as its package is refactored; delete this rule once empty.
-      - path: ^internal/index/(store|recall|schema)\.go$
-        linters:
-          - funlen
-          - gocognit
 
 formatters:
   enable:
