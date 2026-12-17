@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -107,57 +106,11 @@ func (w *Watcher) Run(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	w.runMu.Lock()
-	w.running = true
-	w.runMu.Unlock()
-	defer func() {
-		w.closeEvents()
-		_ = w.closeFW()
-		w.runMu.Lock()
-		w.running = false
-		w.runMu.Unlock()
-		w.doneOnce.Do(func() {
-			close(w.done)
-		})
-	}()
+	w.beginRun()
+	defer w.endRun()
 
-	pending := make(map[string]struct{})
-	var timer *time.Timer
-	var timerC <-chan time.Time
-	stopTimer := func() {
-		if timer != nil {
-			timer.Stop()
-			timer = nil
-			timerC = nil
-		}
-	}
-	defer stopTimer()
-	resetTimer := func() {
-		stopTimer()
-		timer = time.NewTimer(w.debounce)
-		timerC = timer.C
-	}
-
-	flush := func() bool {
-		stopTimer()
-		if len(pending) == 0 {
-			return true
-		}
-		paths := make([]string, 0, len(pending))
-		for path := range pending {
-			paths = append(paths, path)
-		}
-		sort.Strings(paths)
-		pending = make(map[string]struct{})
-		select {
-		case w.events <- Event{Paths: paths}:
-			return true
-		case <-ctx.Done():
-			return false
-		case <-w.stop:
-			return false
-		}
-	}
+	debounce := newDebouncer(w)
+	defer debounce.stop()
 
 	for {
 		select {
@@ -169,39 +122,59 @@ func (w *Watcher) Run(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			rel, inRoot := w.relativePath(ev.Name)
-			if !inRoot || w.ignored(rel) {
-				continue
-			}
-			pruneOp := ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0
-			wasDir := w.isWatchedDir(ev.Name)
-			if pruneOp {
-				w.pruneWatched(ev.Name)
-				if wasDir {
-					continue
-				}
-			}
-			if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
-				if ev.Op&(fsnotify.Create|fsnotify.Rename) != 0 {
-					changed, err := w.watchDirRecursive(ev.Name, pending)
-					if err == nil && changed {
-						resetTimer()
-					}
-				}
-				continue
-			}
-			pending[rel] = struct{}{}
-			resetTimer()
+			w.handleEvent(ev, debounce)
 		case _, ok := <-w.fw.Errors:
 			if !ok {
 				return nil
 			}
-		case <-timerC:
-			if !flush() {
+		case <-debounce.timerC:
+			if !debounce.flush(ctx) {
 				return nil
 			}
 		}
 	}
+}
+
+func (w *Watcher) beginRun() {
+	w.runMu.Lock()
+	w.running = true
+	w.runMu.Unlock()
+}
+
+func (w *Watcher) endRun() {
+	w.closeEvents()
+	_ = w.closeFW()
+	w.runMu.Lock()
+	w.running = false
+	w.runMu.Unlock()
+	w.doneOnce.Do(func() {
+		close(w.done)
+	})
+}
+
+func (w *Watcher) handleEvent(ev fsnotify.Event, debounce *debouncer) {
+	rel, inRoot := w.relativePath(ev.Name)
+	if !inRoot || w.ignored(rel) {
+		return
+	}
+	pruneOp := ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0
+	wasDir := w.isWatchedDir(ev.Name)
+	if pruneOp {
+		w.pruneWatched(ev.Name)
+		if wasDir {
+			return
+		}
+	}
+	if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
+		if ev.Op&(fsnotify.Create|fsnotify.Rename) != 0 {
+			changed, err := w.watchDirRecursive(ev.Name, debounce.pending)
+			if err == nil && changed {
+				debounce.reset()
+			}
+		}
+		return
+	}
+	debounce.add(rel)
 }
 
 func (w *Watcher) isWatchedDir(path string) bool {

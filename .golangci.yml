@@ -125,12 +125,8 @@ linters:
       #   internal/index/recall.go: Recall (284L/217S/188), graphFor (83L/71S/37), searchFallback (32), deterministicEntries (29), charCacheFor (27)
       #   internal/index/store.go: rebuildVectors (151L/119S/69), Open (143L/110S/56), Rebuild (114L/97S/52), rebuildEdgesTx (83L/66S/46), DeleteNote (26)
       #   internal/index/schema.go: queryTokens (30)
-      #   internal/mcpapi/server.go: registerTools (133L/61S/35)
-      #   internal/watcher/watcher.go: Run (98L/75S/46)
-      #   cmd/yui-memory/main.go: runServe (102L/77S/43)
-      #   internal/sanitize/sanitize.go: CleanQuery (76L/54S/26)
       # Remove each path as its package is refactored; delete this rule once empty.
-      - path: ^(internal/index/(store|recall|schema)\.go|internal/mcpapi/server\.go|internal/watcher/watcher\.go|cmd/yui-memory/main\.go|internal/sanitize/sanitize\.go)$
+      - path: ^internal/index/(store|recall|schema)\.go$
         linters:
           - funlen
           - gocognit

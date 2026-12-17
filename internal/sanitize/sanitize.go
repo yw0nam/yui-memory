@@ -14,62 +14,75 @@ var clientContextTagRe = regexp.MustCompile(`(?i)</?client_context>`)
 func CleanQuery(raw string) string {
 	normalized := norm.NFKC.String(raw)
 	lines := strings.Split(normalized, "\n")
-	out := make([]string, 0, len(lines))
-	inside := false
-	keepIndented := false
-
-	processSegment := func(segment string) {
-		segment = strings.TrimRight(segment, "\r")
-		if !inside {
-			out = append(out, segment)
-			return
-		}
-		if strings.TrimSpace(segment) == "" {
-			return
-		}
-		if segment[0] == ' ' || segment[0] == '\t' {
-			if keepIndented {
-				out = append(out, segment)
-			}
-			return
-		}
-		trimmed := strings.TrimSpace(segment)
-		lower := strings.ToLower(trimmed)
-		switch {
-		case strings.HasPrefix(lower, "overheard:"):
-			keepIndented = true
-			out = append(out, segment)
-		case strings.HasPrefix(lower, "frontmost:"),
-			strings.HasPrefix(lower, "trigger:"),
-			strings.HasPrefix(lower, "cue note"):
-			keepIndented = false
-			out = append(out, segment)
-		case strings.HasPrefix(lower, "signal ["):
-			keepIndented = false
-			out = append(out, truncateSignal(segment))
-		default:
-			keepIndented = false
-		}
-	}
-
+	filter := &contextFilter{out: make([]string, 0, len(lines))}
 	for _, line := range lines {
-		line = strings.TrimRight(line, "\r")
-		matches := clientContextTagRe.FindAllStringIndex(line, -1)
-		if len(matches) == 0 {
-			processSegment(line)
-			continue
-		}
-		pos := 0
-		for _, match := range matches {
-			processSegment(line[pos:match[0]])
-			tag := strings.ToLower(line[match[0]:match[1]])
-			inside = !strings.HasPrefix(tag, "</")
-			keepIndented = false
-			pos = match[1]
-		}
-		processSegment(line[pos:])
+		filter.processLine(line)
 	}
+	return joinCleanedLines(filter.out)
+}
 
+type contextFilter struct {
+	out          []string
+	inside       bool
+	keepIndented bool
+}
+
+func (f *contextFilter) processLine(line string) {
+	line = strings.TrimRight(line, "\r")
+	matches := clientContextTagRe.FindAllStringIndex(line, -1)
+	if len(matches) == 0 {
+		f.processSegment(line)
+		return
+	}
+	pos := 0
+	for _, match := range matches {
+		f.processSegment(line[pos:match[0]])
+		tag := strings.ToLower(line[match[0]:match[1]])
+		f.inside = !strings.HasPrefix(tag, "</")
+		f.keepIndented = false
+		pos = match[1]
+	}
+	f.processSegment(line[pos:])
+}
+
+func (f *contextFilter) processSegment(segment string) {
+	segment = strings.TrimRight(segment, "\r")
+	if !f.inside {
+		f.out = append(f.out, segment)
+		return
+	}
+	if strings.TrimSpace(segment) == "" {
+		return
+	}
+	if segment[0] == ' ' || segment[0] == '\t' {
+		if f.keepIndented {
+			f.out = append(f.out, segment)
+		}
+		return
+	}
+	f.processHeader(segment)
+}
+
+func (f *contextFilter) processHeader(segment string) {
+	lower := strings.ToLower(strings.TrimSpace(segment))
+	switch {
+	case strings.HasPrefix(lower, "overheard:"):
+		f.keepIndented = true
+		f.out = append(f.out, segment)
+	case strings.HasPrefix(lower, "frontmost:"),
+		strings.HasPrefix(lower, "trigger:"),
+		strings.HasPrefix(lower, "cue note"):
+		f.keepIndented = false
+		f.out = append(f.out, segment)
+	case strings.HasPrefix(lower, "signal ["):
+		f.keepIndented = false
+		f.out = append(f.out, truncateSignal(segment))
+	default:
+		f.keepIndented = false
+	}
+}
+
+func joinCleanedLines(out []string) string {
 	final := make([]string, 0, len(out))
 	lastBlank := false
 	for _, line := range out {

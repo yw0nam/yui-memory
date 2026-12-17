@@ -3,4 +3,3 @@
 internal/index/store.go 945
 internal/index/recall.go 800
 internal/index/schema.go 516
-internal/service/service.go 461

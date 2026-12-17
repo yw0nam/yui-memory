@@ -13,7 +13,6 @@ import (
 	"github.com/yw0nam/yui-memory/internal/model"
 	"github.com/yw0nam/yui-memory/internal/policy"
 	"github.com/yw0nam/yui-memory/internal/service"
-	"github.com/yw0nam/yui-memory/internal/vault"
 )
 
 func NewHandler(svc *service.Service) http.Handler {
@@ -28,139 +27,27 @@ func NewHandler(svc *service.Service) http.Handler {
 }
 
 func registerTools(server *mcp.Server, svc *service.Service) {
+	handlers := &tools{svc: svc}
 	mcp.AddTool[recallInput, any](server, &mcp.Tool{
 		Name:        "memory_recall",
 		Description: "Recall memories relevant to the current context.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in recallInput) (*mcp.CallToolResult, any, error) {
-		principal, err := requirePrincipal(ctx)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		categories := make([]model.Category, len(in.Categories))
-		for i, category := range in.Categories {
-			categories[i] = model.Category(category)
-		}
-		resp, err := svc.Recall(ctx, principal, model.RecallQuery{
-			Principal:        principal,
-			Query:            in.Query,
-			Scope:            model.Scope(in.Scope),
-			Explicit:         in.Explicit,
-			IncludeCrossRead: in.IncludeCrossRead,
-			MaxTokens:        in.MaxTokens,
-			Categories:       categories,
-			ConfirmAskFirst:  in.ConfirmAskFirst,
-		})
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		return jsonResult(resp)
-	})
-
+	}, handlers.recall)
 	mcp.AddTool[readInput, any](server, &mcp.Tool{
 		Name:        "memory_read",
 		Description: "Read a single memory note by ID.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in readInput) (*mcp.CallToolResult, any, error) {
-		principal, err := requirePrincipal(ctx)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		note, err := svc.ReadNote(ctx, principal, in.ID, in.Character, in.Confirm)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		return jsonResult(note.View())
-	})
-
+	}, handlers.read)
 	mcp.AddTool[writeInput, any](server, &mcp.Tool{
 		Name:        "memory_write",
 		Description: "Write a new memory note.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in writeInput) (*mcp.CallToolResult, any, error) {
-		principal, err := requirePrincipal(ctx)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		occurredAt, err := parseTime(in.OccurredAt)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		dueAt, err := parseTime(in.DueAt)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		note, err := svc.CreateNote(ctx, principal, vault.CreateNoteRequest{
-			Category:       model.Category(in.Category),
-			Slug:           in.Slug,
-			Title:          in.Title,
-			Body:           in.Body,
-			Tags:           in.Tags,
-			Triggers:       in.Triggers,
-			Supersedes:     in.Supersedes,
-			RecallPolicy:   model.RecallPolicy(in.RecallPolicy),
-			OccurredAt:     occurredAt,
-			DueAt:          dueAt,
-			Status:         model.ProspectiveStatus(in.Status),
-			AffectResolved: in.AffectResolved,
-			ResolutionNote: in.ResolutionNote,
-		})
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		return jsonResult(note.View())
-	})
-
+	}, handlers.write)
 	mcp.AddTool[updateInput, any](server, &mcp.Tool{
 		Name:        "memory_update",
 		Description: "Update an existing memory note.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateInput) (*mcp.CallToolResult, any, error) {
-		principal, err := requirePrincipal(ctx)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		patch := vault.UpdateNoteRequest{
-			Mode:           in.Mode,
-			Body:           in.Body,
-			Title:          in.Title,
-			Tags:           in.Tags,
-			Triggers:       in.Triggers,
-			AffectResolved: in.AffectResolved,
-			ResolutionNote: in.ResolutionNote,
-		}
-		if in.RecallPolicy != nil {
-			value := model.RecallPolicy(*in.RecallPolicy)
-			patch.RecallPolicy = &value
-		}
-		if in.Status != nil {
-			value := model.ProspectiveStatus(*in.Status)
-			patch.Status = &value
-		}
-		if in.DueAt != nil {
-			dueAt, err := parseTime(*in.DueAt)
-			if err != nil {
-				return nil, nil, toolErr(err)
-			}
-			patch.DueAt = dueAt
-		}
-		note, err := svc.UpdateNote(ctx, principal, in.ID, patch)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		return jsonResult(note.View())
-	})
-
+	}, handlers.update)
 	mcp.AddTool[forgetInput, any](server, &mcp.Tool{
 		Name:        "memory_forget",
 		Description: "Forget a memory note (soft invalidation by default).",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in forgetInput) (*mcp.CallToolResult, any, error) {
-		principal, err := requirePrincipal(ctx)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		result, err := svc.DeleteNote(ctx, principal, in.ID, in.HardDelete)
-		if err != nil {
-			return nil, nil, toolErr(err)
-		}
-		return jsonResult(result)
-	})
+	}, handlers.forget)
 }
 
 type recallInput struct {
