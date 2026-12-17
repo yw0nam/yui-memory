@@ -1,5 +1,6 @@
 import copy
 import json
+import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -7,6 +8,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .client import DEFAULT_TIMEOUT_MS, YuiMemoryClient, YuiMemoryError
+
+try:
+    from agent.memory_provider import MemoryProvider as _BaseProvider
+except ImportError:
+    _BaseProvider = object  # type: ignore[assignment,misc]
 
 __all__ = ["YuiMemoryClient", "YuiMemoryError", "YuiMemoryProvider", "register"]
 
@@ -82,7 +88,24 @@ def _require_id(args: dict[str, Any]) -> str:
     return note_id
 
 
-class YuiMemoryProvider:
+class _RecallStatus(dict):
+    provider_label = "yui-memory"
+    glyph = "\U0001f9e0"
+
+    @property
+    def count(self) -> int:
+        return int(self.get("items") or 0)
+
+
+class YuiMemoryProvider(_BaseProvider):
+    @property
+    def name(self) -> str:
+        return "yui_memory"
+
+    def is_available(self) -> bool:
+        # No network check by design; configuration errors surface during construction.
+        return True
+
     def __init__(
         self,
         base_url: str | None = None,
@@ -254,7 +277,7 @@ class YuiMemoryProvider:
 
     def recall_status(self) -> dict[str, Any]:
         with self._lock:
-            return dict(self._status)
+            return _RecallStatus(self._status)
 
     def shutdown(self) -> None:
         with self._lock:
@@ -269,8 +292,19 @@ class YuiMemoryProvider:
         return None
 
 
+def _read_hermes_config() -> dict[str, Any]:
+    try:
+        from hermes_cli.config import cfg_get
+        cfg = cfg_get("memory.yui_memory")
+        if isinstance(cfg, dict):
+            return dict(cfg)
+    except Exception as exc:
+        logging.getLogger(__name__).debug("hermes config lookup skipped: %s", exc)
+    return {}
+
+
 def register(ctx: Any) -> YuiMemoryProvider:
-    config: dict[str, Any] = {}
+    config: dict[str, Any] = _read_hermes_config()
     for attr in ("config", "plugin_config", "pluginConfig"):
         value = getattr(ctx, attr, None)
         if isinstance(value, dict):

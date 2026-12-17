@@ -17,8 +17,12 @@ import (
 var ErrNotConfigured = errors.New("rerank: not configured")
 
 const (
-	defaultTimeout   = 300 * time.Millisecond
-	maxResponseBytes = 16 << 20
+	defaultTimeout    = 300 * time.Millisecond
+	maxResponseBytes  = 16 << 20
+	qwen3DocRuneLimit = 4000
+	qwen3Prefix       = "<|im_start|>system\nJudge whether the Document meets the requirements based on the Query and the Instruct provided. Note that the answer can only be \"yes\" or \"no\".<|im_end|>\n<|im_start|>user\n"
+	qwen3Suffix       = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+	qwen3Instruction  = "Given a web search query, retrieve relevant passages that answer the query"
 )
 
 type Config struct {
@@ -58,12 +62,7 @@ func (c *Client) Rerank(ctx context.Context, query string, docs []string) ([]mod
 	if len(docs) == 0 {
 		return []model.RerankScore{}, nil
 	}
-	payload, err := json.Marshal(map[string]any{
-		"model":     c.model,
-		"query":     query,
-		"documents": docs,
-		"top_n":     len(docs),
-	})
+	payload, err := json.Marshal(c.buildPayload(query, docs))
 	if err != nil {
 		return nil, fmt.Errorf("rerank: encode request: %w", err)
 	}
@@ -103,6 +102,50 @@ func (c *Client) Rerank(ctx context.Context, query string, docs []string) ([]mod
 		scores = append(scores, model.RerankScore{Index: result.Index, Score: score})
 	}
 	return scores, nil
+}
+
+func (c *Client) buildPayload(query string, docs []string) map[string]any {
+	reqQuery := query
+	reqDocs := docs
+	if isQwen3RerankerModel(c.model) && !strings.Contains(query, "<|im_start|>") {
+		cleanQuery := stripChatTokens(query)
+		reqQuery = qwen3Prefix + "<Instruct>: " + qwen3Instruction + "\n<Query>: " + cleanQuery + "\n"
+		reqDocs = make([]string, len(docs))
+		for i, doc := range docs {
+			// Rune cap is an approximate budget; CJK documents may use more tokens per rune.
+			cleanDoc := truncateRunes(stripChatTokens(doc), qwen3DocRuneLimit)
+			reqDocs[i] = "<Document>: " + cleanDoc + qwen3Suffix
+		}
+	}
+	return map[string]any{
+		"model":     c.model,
+		"query":     reqQuery,
+		"documents": reqDocs,
+		"top_n":     len(docs),
+	}
+}
+
+func isQwen3RerankerModel(model string) bool {
+	lower := strings.ToLower(model)
+	return strings.Contains(lower, "qwen3-reranker") || strings.Contains(lower, "qwen3_reranker")
+}
+
+func stripChatTokens(s string) string {
+	r := strings.NewReplacer(
+		"<|im_start|>", "",
+		"<|im_end|>", "",
+		"<think>", "",
+		"</think>", "",
+	)
+	return r.Replace(s)
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes])
 }
 
 func (c *Client) endpoint(path string) string {

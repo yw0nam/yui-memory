@@ -634,3 +634,19 @@ def test_client_does_not_follow_redirects_with_api_key(memory_server):
         assert target.requests == []
     finally:
         target.stop()
+
+
+def test_provider_hermes_memory_provider_contract(memory_server):
+    provider = YuiMemoryProvider(base_url=memory_server.base_url, api_key="secret-key")
+    assert provider.name == "yui_memory"
+    assert provider.is_available() is True
+    assert provider.initialize("session-1") is True
+
+    provider.prefetch("what do I like?")
+    status = provider.recall_status()
+    assert status["ok"] is True
+    assert status["items"] == 1
+    assert status.provider_label == "yui-memory"
+    assert status.count == 1
+    assert status.glyph == "\U0001f9e0"
+    provider.shutdown()
