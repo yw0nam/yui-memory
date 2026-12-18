@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yw0nam/yui-memory/internal/model"
+	"github.com/yw0nam/yui-memory/internal/policy"
 )
 
 func (s *Store) Rebuild(ctx context.Context, character string, notes []model.Note) error {
@@ -90,7 +91,8 @@ func (s *Store) embedRebuildNotes(ctx context.Context, notes []model.Note, vecRe
 	}
 	dim := s.opts.Embedder.Dim()
 	for i := range notes {
-		if notes[i].Frontmatter.InvalidAt != nil || notes[i].Category == model.CategoryDreams {
+		if notes[i].Frontmatter.InvalidAt != nil || notes[i].Category == model.CategoryDreams ||
+			policy.IsSoulPath(notes[i].RelPath) {
 			continue
 		}
 		raw, err := s.opts.Embedder.Embed(ctx, noteEmbedText(notes[i]))

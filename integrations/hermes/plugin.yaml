@@ -9,4 +9,11 @@ config:
   api_key:
     env: YUI_MEMORY_API_KEY
   timeout_ms:
+    env: YUI_MEMORY_TIMEOUT_MS
     default: 800
+  timezone:
+    env: YUI_MEMORY_TIMEZONE
+    default: UTC
+  system_prompt:
+    env: YUI_MEMORY_SYSTEM_PROMPT
+    default: ""

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/yw0nam/yui-memory/internal/model"
+	"github.com/yw0nam/yui-memory/internal/policy"
 )
 
 type cachedNote struct {
@@ -56,6 +57,9 @@ func (s *Store) loadCharCache(ctx context.Context, character string) (*charCache
 		if err != nil {
 			_ = rows.Close()
 			return nil, err
+		}
+		if policy.IsSoulPath(note.RelPath) {
+			continue
 		}
 		loaded.entries = append(loaded.entries, cachedNoteFor(note))
 		loaded.byID[note.Frontmatter.ID] = note

@@ -1074,6 +1074,56 @@ def test_queue_prefetch_caches_structured_data_and_formats_at_consume_time(
         provider.shutdown()
 
 
+def _parse_plugin_yaml(text: str) -> dict:
+    root: dict = {}
+    stack: list[tuple[int, dict]] = [(-1, root)]
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        key, _, value = raw.strip().partition(":")
+        while stack[-1][0] >= indent:
+            stack.pop()
+        parent = stack[-1][1]
+        if value.strip() == "":
+            child: dict = {}
+            parent[key] = child
+            stack.append((indent, child))
+        else:
+            parent[key] = _plugin_yaml_scalar(value.strip())
+    return root
+
+
+def _plugin_yaml_scalar(value: str):
+    if value == '""':
+        return ""
+    if value.startswith('"') and value.endswith('"'):
+        return value[1:-1]
+    try:
+        return int(value)
+    except ValueError:
+        return value
+
+
+def test_plugin_yaml_declares_provider_config_schema() -> None:
+    from pathlib import Path
+
+    manifest = _parse_plugin_yaml(
+        (Path(__file__).resolve().parents[1] / "plugin.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert manifest["kind"] == "memory"
+    assert manifest["entrypoint"] == "yui_memory:register"
+    assert manifest["config"] == {
+        "base_url": {"env": "YUI_MEMORY_URL"},
+        "api_key": {"env": "YUI_MEMORY_API_KEY"},
+        "timeout_ms": {"env": "YUI_MEMORY_TIMEOUT_MS", "default": 800},
+        "timezone": {"env": "YUI_MEMORY_TIMEZONE", "default": "UTC"},
+        "system_prompt": {"env": "YUI_MEMORY_SYSTEM_PROMPT", "default": ""},
+    }
+
+
 def test_invalid_timezone_falls_back_to_utc(memory_server) -> None:
     from datetime import datetime, timezone
 

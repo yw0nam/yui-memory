@@ -6,6 +6,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/yw0nam/yui-memory/internal/policy"
 )
 
 type cachedGraph struct {
@@ -49,6 +51,9 @@ func (s *Store) loadGraphNodes(ctx context.Context, character string, loaded *ca
 		if err := rows.Scan(&id, &relPath); err != nil {
 			_ = rows.Close()
 			return err
+		}
+		if policy.IsSoulPath(relPath) {
+			continue
 		}
 		loaded.rel[id] = relPath
 	}

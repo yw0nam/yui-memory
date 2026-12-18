@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
+
+	"github.com/yw0nam/yui-memory/internal/policy"
 )
 
 type vectorEmbedKey struct {
@@ -32,6 +34,9 @@ func (s *Store) loadVectorTargets(ctx context.Context) ([]vectorTarget, error) {
 		var title, body string
 		if err := rows.Scan(&item.id, &item.key.character, &item.key.id, &item.embedKey.relPath, &item.embedKey.contentHash, &title, &body); err != nil {
 			return nil, err
+		}
+		if policy.IsSoulPath(item.embedKey.relPath) {
+			continue
 		}
 		item.embedKey.character = item.key.character
 		item.text = title + "\n" + body

@@ -301,6 +301,101 @@ func TestRecallPacksGreedilyWithinMaxTokens(t *testing.T) {
 	}
 }
 
+func TestRecallExcludesSoulWhileBrowseRetainsIt(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(filepath.Join(t.TempDir(), "index.db"), Options{})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer store.Close()
+
+	soul := makeNote("alice", "core/SOUL.md", model.CategoryCore, "Soul identity 東京", "soulunique steady companion voice")
+	soul.Frontmatter.Triggers = []string{"soultrig"}
+	soul.Wikilinks = []model.Wikilink{link("semantic/user")}
+	user := makeNote("alice", "semantic/user.md", model.CategorySemantic, "User profile", "userprofile chronicle")
+	user.Wikilinks = []model.Wikilink{link("core/SOUL")}
+	if err := store.Rebuild(ctx, "alice", []model.Note{soul, user}); err != nil {
+		t.Fatalf("Rebuild() error = %v", err)
+	}
+	assertSoulExcludedFromRecall(t, store, "soulunique")
+	assertSoulBrowseAccess(t, store, soul)
+
+	updated := soul
+	updated.Body = "soulupsert steady companion voice"
+	if err := store.UpsertNote(ctx, updated); err != nil {
+		t.Fatalf("UpsertNote() error = %v", err)
+	}
+	assertSoulExcludedFromRecall(t, store, "soulupsert")
+	assertSoulBrowseAccess(t, store, updated)
+}
+
+func assertSoulExcludedFromRecall(t *testing.T, store *Store, soulKeyword string) {
+	t.Helper()
+	ctx := context.Background()
+	for _, query := range []string{soulKeyword, "東京", "soultrig", "userprofile"} {
+		res, err := store.Recall(ctx, recallReq("alice", query))
+		if err != nil {
+			t.Fatalf("Recall(%q) error = %v", query, err)
+		}
+		if _, ok := findItem(res, "core/SOUL.md"); ok {
+			t.Errorf("Recall(%q) returned core/SOUL.md in %v", query, itemPaths(res))
+		}
+		if query == "userprofile" {
+			if _, ok := findItem(res, "semantic/user.md"); !ok {
+				t.Fatalf("Recall(%q) missing semantic/user.md seed: %v", query, itemPaths(res))
+			}
+		}
+	}
+}
+
+func assertSoulBrowseAccess(t *testing.T, store *Store, soul model.Note) {
+	t.Helper()
+	ctx := context.Background()
+	metas, err := store.ListNoteMeta(ctx, "alice", "", "", false, false)
+	if err != nil {
+		t.Fatalf("ListNoteMeta() error = %v", err)
+	}
+	soulMeta, ok := findSummary(metas, "core/SOUL.md")
+	if !ok || soulMeta.Title != soul.Frontmatter.Title || soulMeta.Category != model.CategoryCore {
+		t.Fatalf("ListNoteMeta() core/SOUL.md = %#v, present=%v; want title %q", soulMeta, ok, soul.Frontmatter.Title)
+	}
+	var soulBody string
+	err = store.StreamNoteBodies(ctx, "alice", "", false, false, func(row IndexedBodyRow) (bool, error) {
+		if row.Summary.RelPath == "core/SOUL.md" {
+			soulBody = row.Body
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatalf("StreamNoteBodies() error = %v", err)
+	}
+	if soulBody != soul.Body {
+		t.Fatalf("StreamNoteBodies() core/SOUL.md body = %q, want %q", soulBody, soul.Body)
+	}
+	backlinks, err := store.ListBacklinks(ctx, "alice", soul.Frontmatter.ID, false, 0)
+	if err != nil {
+		t.Fatalf("ListBacklinks() error = %v", err)
+	}
+	found := false
+	for _, backlink := range backlinks {
+		if backlink.Ref.RelPath == "semantic/user.md" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ListBacklinks(core/SOUL.md) = %#v, want semantic/user.md", backlinks)
+	}
+}
+
+func findSummary(metas []model.NoteSummary, relPath string) (model.NoteSummary, bool) {
+	for _, meta := range metas {
+		if meta.RelPath == relPath {
+			return meta, true
+		}
+	}
+	return model.NoteSummary{}, false
+}
+
 func TestRecallShortLatinNoFallbackButCJKFallback(t *testing.T) {
 	ctx := context.Background()
 	store, err := Open(filepath.Join(t.TempDir(), "index.db"), Options{})

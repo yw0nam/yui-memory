@@ -3,7 +3,7 @@
 set -euo pipefail
 
 allowed_dirs="^.github$|^charts$|^cmd$|^docs$|^eval$|^hack$|^integrations$|^internal$|^scripts$|^test$"
-allowed_files="^\.dockerignore$|^\.gitignore$|^\.golangci\.yml$|^AGENTS\.md$|^CLAUDE\.md$|^CONTRIBUTING\.md$|^Dockerfile$|^GLOSSARY\.md$|^Makefile$|^README\.md$|^docker-compose\.yml$|^go\.mod$|^go\.sum$"
+allowed_files="^\.dockerignore$|^\.gitignore$|^\.golangci\.yml$|^AGENTS\.md$|^CLAUDE\.md$|^CONTRIBUTING\.md$|^Dockerfile$|^GLOSSARY\.md$|^LICENSE$|^Makefile$|^README\.md$|^docker-compose\.yml$|^go\.mod$|^go\.sum$"
 
 bad=0
 while IFS= read -r path; do

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yw0nam/yui-memory/internal/model"
+	"github.com/yw0nam/yui-memory/internal/policy"
 )
 
 func normalizeNote(note *model.Note, character string) {
@@ -108,25 +109,28 @@ func insertNoteTx(ctx context.Context, tx *sql.Tx, note model.Note, vec []float3
 	if err != nil {
 		return 0, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO notes_fts(rowid, title, tags, triggers, body) VALUES (?, ?, ?, ?, ?)`,
-		id, note.Frontmatter.Title, strings.Join(note.Frontmatter.Tags, " "),
-		strings.Join(note.Frontmatter.Triggers, " "), note.Body); err != nil {
-		return 0, err
-	}
-	for _, trigger := range note.Frontmatter.Triggers {
-		if strings.TrimSpace(trigger) == "" {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO triggers(character, note_id, pattern) VALUES (?, ?, ?)`,
-			note.Character, note.Frontmatter.ID, trigger); err != nil {
+	isSoul := policy.IsSoulPath(note.RelPath)
+	if !isSoul {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO notes_fts(rowid, title, tags, triggers, body) VALUES (?, ?, ?, ?, ?)`,
+			id, note.Frontmatter.Title, strings.Join(note.Frontmatter.Tags, " "),
+			strings.Join(note.Frontmatter.Triggers, " "), note.Body); err != nil {
 			return 0, err
+		}
+		for _, trigger := range note.Frontmatter.Triggers {
+			if strings.TrimSpace(trigger) == "" {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO triggers(character, note_id, pattern) VALUES (?, ?, ?)`,
+				note.Character, note.Frontmatter.ID, trigger); err != nil {
+				return 0, err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO file_state(character, rel_path, content_hash, mod_time, size_bytes) VALUES (?, ?, ?, ?, ?)`,
 		note.Character, note.RelPath, note.ContentHash, modMillis, note.SizeBytes); err != nil {
 		return 0, err
 	}
-	if insertVec && len(vec) > 0 {
+	if insertVec && len(vec) > 0 && !isSoul {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO notes_vec(note_id, character, embedding) VALUES (?, ?, ?)`, id, note.Character, encodeVector(vec)); err != nil {
 			return 0, err
 		}
@@ -135,7 +139,7 @@ func insertNoteTx(ctx context.Context, tx *sql.Tx, note model.Note, vec []float3
 }
 
 func (s *Store) embedUpsertNote(ctx context.Context, note model.Note, vecReady bool) []float32 {
-	if !vecReady || s.opts.Embedder == nil ||
+	if !vecReady || s.opts.Embedder == nil || policy.IsSoulPath(note.RelPath) ||
 		note.Frontmatter.InvalidAt != nil || note.Category == model.CategoryDreams {
 		return nil
 	}

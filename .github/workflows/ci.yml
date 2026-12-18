@@ -103,6 +103,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm run typecheck
+          pnpm run build
+          node -e "import('./dist/index.js').then(m => { if (!m.default || m.default.id !== 'yui-memory') process.exit(1); })"
           pnpm test
 
   helm:

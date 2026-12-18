@@ -7,6 +7,17 @@
   "memoryBackends": true,
   "entry": "./src/index.ts",
   "main": "./dist/index.js",
+  "contracts": {
+    "tools": [
+      "memory_recall",
+      "memory_list",
+      "memory_grep",
+      "memory_read",
+      "memory_write",
+      "memory_update",
+      "memory_forget"
+    ]
+  },
   "configSchema": {
     "type": "object",
     "properties": {
@@ -19,8 +30,19 @@
       "timeoutMs": {
         "type": "number",
         "default": 800
+      },
+      "timezone": {
+        "type": "string",
+        "default": "UTC"
+      },
+      "apiKeys": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
       }
     },
+    "additionalProperties": false,
     "required": ["baseUrl"]
   }
 }

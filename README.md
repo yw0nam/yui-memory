@@ -6,7 +6,134 @@ Backend-agnostic, Obsidian-compatible companion long-term memory server written 
 
 - **Canonical Store**: Per-character Obsidian-compatible Markdown Vault (`<VAULT_ROOT>/<character>/`) organized into five cognitive categories (`core`, `episodic`, `semantic`, `procedural`, `prospective`) plus offline consolidation audit notes (`dreams/`).
 - **Disposable Index**: Rebuildable SQLite sidecar (`<DATA_DIR>/index.db`) with `FTS5` (`trigram` tokenizer for CJK+Latin), `modernc.org/sqlite/vec` (zero-CGO vector search), hub-dampened `[[wikilink]]` graph expansion, and deterministic trigger matching.
-- **Interfaces**: HTTP REST (`/v1/*`), Streamable HTTP MCP (`/mcp`, 5 tools), thin Hermes (`integrations/hermes/`) and OpenClaw (`integrations/openclaw/`) plugins, Docker & k3s Helm chart (`charts/yui-memory/`).
+- **Interfaces**: HTTP REST (`/v1/*`), Streamable HTTP MCP (`/mcp`, 7 tools: `memory_recall`, `memory_list`, `memory_grep`, `memory_read`, `memory_write`, `memory_update`, `memory_forget`), thin Hermes (`integrations/hermes/`) and OpenClaw (`integrations/openclaw/`) plugins, Docker & k3s Helm chart (`charts/yui-memory/`).
+
+## Quickstart
+
+### 1. Run the server
+
+Build and start the binary (Go 1.26+):
+
+```bash
+make build
+./bin/yui-memory serve --config config.yaml
+```
+
+`serve` is the default command and runs the HTTP REST API, Streamable HTTP MCP endpoint, startup index rebuild, and Vault watcher. `reindex` rebuilds the SQLite Index from the Vault, and `dream` runs offline consolidation for every configured Character. Every command accepts `--config <path>` (or `YUI_MEMORY_CONFIG`).
+
+Minimal `config.yaml`:
+
+```yaml
+addr: ":8090"
+vault_root: /var/lib/yui-memory/vault
+data_dir: /var/lib/yui-memory/data
+api_keys:
+  - key: "<api-key>"
+    character: alice
+```
+
+- Each `api_keys` entry binds one key to one Character; the optional `cross_read` list grants read-only cross-Character access (`character` plus optional `allowed_tags`).
+- Optional `embed` (`base_url`, `api_key`, `model`, `dim`; `dim: 0` disables vector search), `rerank` (`base_url`, `api_key`, `model`), and `recall` (`remind_window`, default `24h`; `prospective_overdue_grace`, default `168h`; `default_timezone`, default `UTC`) blocks.
+- Environment overrides: `YUI_MEMORY_ADDR`, `YUI_MEMORY_VAULT_ROOT`, `YUI_MEMORY_DATA_DIR`, `YUI_MEMORY_API_KEYS_JSON`, `YUI_MEMORY_EMBED_BASE_URL`, `YUI_MEMORY_EMBED_API_KEY`, `YUI_MEMORY_EMBED_MODEL`, `YUI_MEMORY_EMBED_DIM`, `YUI_MEMORY_RERANK_BASE_URL`, `YUI_MEMORY_RERANK_API_KEY`, `YUI_MEMORY_RERANK_MODEL`, `YUI_MEMORY_REMIND_WINDOW`, `YUI_MEMORY_PROSPECTIVE_OVERDUE_GRACE`, and `YUI_MEMORY_DEFAULT_TIMEZONE`.
+
+Check readiness (unauthenticated):
+
+```bash
+curl -s http://127.0.0.1:8090/readyz   # {"status":"ok"}
+```
+
+`GET /livez` returns the same body. Every `/v1/*` route and `/mcp` require `X-API-Key: <api-key>` or `Authorization: Bearer <api-key>`.
+
+The backend agent profile owns the Character's `core/SOUL.md`; API attempts to create, update, or delete it return `403 soul_read_only`, and it is excluded from recall indexing. `core/PINNED.md` holds compact always-recalled facts.
+
+Docker:
+
+- `docker-compose.yml` exposes `127.0.0.1:8090`, sets `YUI_MEMORY_ADDR=:8090`, `YUI_MEMORY_VAULT_ROOT=/vault`, `YUI_MEMORY_DATA_DIR=/data`, and `YUI_MEMORY_CONFIG=/etc/yui-memory/config.yaml`, and mounts `./local-vault` and `./local-data`. The image does not contain a config file, so mount `config.yaml` at `/etc/yui-memory/config.yaml` (for example through a compose override) before `docker compose up --build`.
+- Or build and run the image directly:
+
+  ```bash
+  docker build -t yui-memory .
+  docker run --rm -p 127.0.0.1:8090:8090 \
+    -v /var/lib/yui-memory/vault:/vault \
+    -v /var/lib/yui-memory/data:/data \
+    -v "$PWD/config.yaml:/etc/yui-memory/config.yaml:ro" \
+    yui-memory --config /etc/yui-memory/config.yaml
+  ```
+
+Kubernetes / k3s: install the chart in [`charts/yui-memory/`](charts/yui-memory/README.md) with a private values file; API keys come from the chart-managed Secret.
+
+### 2. Connect Hermes Agent (`integrations/hermes/`)
+
+Enable the thin Python plugin (`kind: memory`, entrypoint `yui_memory:register`) in the Hermes profile and configure `memory.yui_memory`:
+
+```yaml
+memory:
+  yui_memory:
+    base_url: "http://127.0.0.1:8090"
+    api_key: "<api-key>"
+    timeout_ms: 800
+    timezone: "UTC"
+```
+
+`timeout_ms` defaults to `800`; `timezone` defaults to `UTC` and invalid names fall back to `UTC`. The provider also reads `YUI_MEMORY_URL` (or `YUI_MEMORY_BASE_URL`), `YUI_MEMORY_API_KEY`, `YUI_MEMORY_TIMEOUT_MS`, `YUI_MEMORY_TIMEZONE`, and optional `YUI_MEMORY_SYSTEM_PROMPT`.
+
+Hermes permits one external `MemoryProvider` per profile. When customizing `platform_toolsets.yui`, keep `hermes-cli` (the default) or include `memory` so the memory provider stays enabled.
+
+### 3. Connect OpenClaw (`integrations/openclaw/`)
+
+Build the plugin locally first (`dist/` is not checked in), then install it:
+
+```bash
+cd integrations/openclaw
+pnpm install && pnpm run build
+```
+
+After installing the plugin, select it as the memory slot and configure it under the `yui-memory` plugin config:
+
+```yaml
+plugins:
+  slots:
+    memory: "yui-memory"
+```
+
+```yaml
+baseUrl: "http://127.0.0.1:8090"
+apiKey: "<api-key>"
+timeoutMs: 800
+timezone: "UTC"
+```
+
+For a multi-character gateway, use a per-agent `apiKeys` map instead of one `apiKey`:
+
+```yaml
+apiKeys:
+  alice: "<alice-api-key>"
+  bob: "<bob-api-key>"
+```
+
+The plugin also accepts `YUI_MEMORY_URL` (or `YUI_MEMORY_BASE_URL`), `YUI_MEMORY_API_KEY`, and `YUI_MEMORY_TIMEZONE` environment fallbacks. `timeoutMs` defaults to `800`; `timezone` defaults to `UTC`.
+
+When using OpenClaw's `minimal` tool profile, append the seven yui-memory tools to `tools.alsoAllow`:
+
+```yaml
+tools:
+  alsoAllow:
+    - memory_recall
+    - memory_list
+    - memory_grep
+    - memory_read
+    - memory_write
+    - memory_update
+    - memory_forget
+```
+
+### 4. Connect any MCP client (`/mcp`)
+
+Point a Streamable HTTP MCP client at `http://127.0.0.1:8090/mcp` and send `X-API-Key: <api-key>` or `Authorization: Bearer <api-key>`. The server exposes seven tools: `memory_recall`, `memory_list`, `memory_grep`, `memory_read`, `memory_write`, `memory_update`, and `memory_forget`.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
 
 ## Documentation
 

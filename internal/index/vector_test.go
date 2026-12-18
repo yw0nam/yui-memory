@@ -6,12 +6,134 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yw0nam/yui-memory/internal/model"
 )
+
+func TestRecallVectorExcludesSoulAndDriftSkipsEmbedding(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "index.db")
+
+	var mu sync.Mutex
+	var firstEmbedded []string
+	recordFirst := func(text string) {
+		mu.Lock()
+		firstEmbedded = append(firstEmbedded, text)
+		mu.Unlock()
+	}
+	firstEmbedder := &stubEmbedder{model: "soul-m1", dim: 4, fn: func(_ context.Context, text string) ([]float32, error) {
+		if text != "soulquery" && text != "soulupsert" {
+			recordFirst(text)
+		}
+		if strings.Contains(text, "soul") {
+			return []float32{1, 0, 0, 0}, nil
+		}
+		return []float32{0, 1, 0, 0}, nil
+	}}
+	store, err := Open(dbPath, Options{Embedder: firstEmbedder})
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	soul := makeNote("alice", "core/SOUL.md", model.CategoryCore, "Soul identity", "soulvector companion voice")
+	soul.Frontmatter.Triggers = []string{"soultrig"}
+	user := makeNote("alice", "semantic/user.md", model.CategorySemantic, "User profile", "user profile body")
+	if err := store.Rebuild(ctx, "alice", []model.Note{soul, user}); err != nil {
+		t.Fatalf("Rebuild() error = %v", err)
+	}
+	res, err := store.Recall(ctx, recallReq("alice", "soulquery"))
+	if err != nil {
+		t.Fatalf("Recall(soulquery) error = %v", err)
+	}
+	if _, ok := findItem(res, "core/SOUL.md"); ok {
+		t.Fatalf("vector recall leaked core/SOUL.md: %v", itemPaths(res))
+	}
+	updated := soul
+	updated.Body = "soulupsert companion voice"
+	if err := store.UpsertNote(ctx, updated); err != nil {
+		t.Fatalf("UpsertNote() error = %v", err)
+	}
+	res, err = store.Recall(ctx, recallReq("alice", "soulupsert"))
+	if err != nil {
+		t.Fatalf("Recall(soulupsert) error = %v", err)
+	}
+	if _, ok := findItem(res, "core/SOUL.md"); ok {
+		t.Fatalf("upsert lexical recall leaked core/SOUL.md: %v", itemPaths(res))
+	}
+	mu.Lock()
+	snapshot := append([]string(nil), firstEmbedded...)
+	mu.Unlock()
+	assertNoSoulEmbedText(t, "first store", snapshot)
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	var secondMu sync.Mutex
+	var secondEmbedded []string
+	secondEmbedder := &stubEmbedder{model: "soul-m2", dim: 8, fn: func(_ context.Context, text string) ([]float32, error) {
+		if text != "soulquery" {
+			secondMu.Lock()
+			secondEmbedded = append(secondEmbedded, text)
+			secondMu.Unlock()
+		}
+		if strings.Contains(text, "soul") {
+			return []float32{1, 0, 0, 0, 0, 0, 0, 0}, nil
+		}
+		return []float32{0, 1, 0, 0, 0, 0, 0, 0}, nil
+	}}
+	driftStore, err := Open(dbPath, Options{Embedder: secondEmbedder})
+	if err != nil {
+		t.Fatalf("Open(drift) error = %v", err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for !driftStore.vecReady.Load() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !driftStore.vecReady.Load() {
+		_ = driftStore.Close()
+		t.Fatal("drift rebuild did not finish")
+	}
+	secondMu.Lock()
+	snapshot = append([]string(nil), secondEmbedded...)
+	secondMu.Unlock()
+	assertNoSoulEmbedText(t, "drift rebuild", snapshot)
+	embeddedUser := false
+	for _, text := range snapshot {
+		if strings.Contains(text, "User profile") {
+			embeddedUser = true
+		}
+	}
+	if !embeddedUser {
+		_ = driftStore.Close()
+		t.Fatalf("drift rebuild embedded %#v, want User profile", snapshot)
+	}
+	res, err = driftStore.Recall(ctx, recallReq("alice", "soulquery"))
+	if err != nil {
+		_ = driftStore.Close()
+		t.Fatalf("Recall(drift soulquery) error = %v", err)
+	}
+	if _, ok := findItem(res, "core/SOUL.md"); ok {
+		_ = driftStore.Close()
+		t.Fatalf("drift vector recall leaked core/SOUL.md: %v", itemPaths(res))
+	}
+	if err := driftStore.Close(); err != nil {
+		t.Fatalf("Close(drift) error = %v", err)
+	}
+}
+
+func assertNoSoulEmbedText(t *testing.T, label string, embedded []string) {
+	t.Helper()
+	for _, text := range embedded {
+		for _, marker := range []string{"Soul identity", "soulvector", "soulupsert"} {
+			if strings.Contains(text, marker) {
+				t.Fatalf("%s embedded core/SOUL.md text %q", label, text)
+			}
+		}
+	}
+}
 
 func TestRecallVectorHybridOfflineAndDegraded(t *testing.T) {
 	ctx := context.Background()

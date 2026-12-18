@@ -238,26 +238,56 @@ async function closedPortUrl() {
 }
 
 type Hooks = Record<string, Array<(...args: unknown[]) => unknown>>;
+type ToolFactory = (ctx?: { agentId?: string }) => PluginTool[];
 
 function makeApi(config: Record<string, unknown> = {}) {
   const hooks: Hooks = {};
   const tools: Record<string, PluginTool> = {};
+  let toolFactory: ToolFactory | undefined;
+  let registeredNames: string[] | undefined;
   const api: PluginApi = {
     config,
     on(event, handler) {
       (hooks[event] ??= []).push(handler);
     },
-    registerTool(tool) {
-      tools[tool.name] = tool;
+    registerTool(toolOrFactory, opts) {
+      if (opts?.names) registeredNames = opts.names;
+      if (typeof toolOrFactory === "function") {
+        toolFactory = toolOrFactory;
+        for (const tool of toolFactory()) {
+          tools[tool.name] = tool;
+        }
+      } else {
+        tools[toolOrFactory.name] = toolOrFactory;
+      }
     },
   };
-  return { api, hooks, tools };
+  const toolsFor = (agentId?: string): Record<string, PluginTool> => {
+    if (!toolFactory) return tools;
+    const context = agentId === undefined ? undefined : { agentId };
+    return Object.fromEntries(toolFactory(context).map((tool) => [tool.name, tool]));
+  };
+  return { api, hooks, tools, toolsFor, getNames: () => registeredNames };
 }
 
 function makeHook(hooks: Hooks, event: string) {
   const handlers = hooks[event] ?? [];
   expect(handlers).toHaveLength(1);
   return handlers[0];
+}
+
+function toolText(result: unknown): string {
+  const envelope = result as {
+    content?: Array<{ type?: string; text?: string }>;
+  };
+  expect(envelope.content).toEqual([
+    { type: "text", text: expect.any(String) },
+  ]);
+  return envelope.content![0].text!;
+}
+
+function toolJson(result: unknown): unknown {
+  return JSON.parse(toolText(result));
 }
 
 let memoryServer: FakeMemoryServer;
@@ -272,6 +302,16 @@ afterEach(async () => {
 });
 
 describe("openclaw plugin contract", () => {
+  const TOOL_NAMES = [
+    "memory_recall",
+    "memory_list",
+    "memory_grep",
+    "memory_read",
+    "memory_write",
+    "memory_update",
+    "memory_forget",
+  ];
+
   it("declares a memory plugin manifest", () => {
     const manifest = JSON.parse(
       readFileSync(new URL("../openclaw.plugin.json", import.meta.url), "utf-8"),
@@ -279,6 +319,23 @@ describe("openclaw plugin contract", () => {
     expect(manifest.id).toBe("yui-memory");
     expect(manifest.kind).toBe("memory");
     expect(manifest.memoryBackends).toBe(true);
+    expect(manifest.contracts).toEqual({ tools: TOOL_NAMES });
+    expect(manifest.configSchema.additionalProperties).toBe(false);
+    expect(manifest.configSchema.properties.timezone).toEqual({
+      type: "string",
+      default: "UTC",
+    });
+    expect(manifest.configSchema.properties.apiKeys).toEqual({
+      type: "object",
+      additionalProperties: { type: "string" },
+    });
+  });
+
+  it("declares the OpenClaw extension entry point", () => {
+    const pkg = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf-8"),
+    );
+    expect(pkg.openclaw).toEqual({ extensions: ["./dist/index.js"] });
   });
 
   it("exposes default plugin metadata and registers hooks and seven tools", () => {
@@ -286,21 +343,18 @@ describe("openclaw plugin contract", () => {
     expect(plugin.kind).toBe("memory");
     expect(typeof plugin.register).toBe("function");
 
-    const { api, hooks, tools } = makeApi({
+    const { api, hooks, tools, getNames } = makeApi({
       baseUrl: memoryServer.baseUrl,
       apiKey: "secret-key",
     });
     register(api);
     expect(Object.keys(hooks).sort()).toEqual(["agent_end", "before_prompt_build"]);
-    expect(Object.keys(tools)).toEqual([
-      "memory_recall",
-      "memory_list",
-      "memory_grep",
-      "memory_read",
-      "memory_write",
-      "memory_update",
-      "memory_forget",
-    ]);
+    expect(getNames()).toEqual(TOOL_NAMES);
+    expect(Object.keys(tools)).toEqual(TOOL_NAMES);
+    for (const name of TOOL_NAMES) {
+      expect(tools[name].label).toBe(name);
+      expect(tools[name].catalogMode).toBe("direct-only");
+    }
   });
 
   it("declares seven tool schemas without top-level combinators", () => {
@@ -368,7 +422,7 @@ describe("openclaw plugin contract", () => {
 
     const beforePrompt = makeHook(hooks, "before_prompt_build");
     const context = await beforePrompt({ query: "what do I like?" });
-    expect(context).toBe("## User\nLikes tea.");
+    expect(context).toEqual({ prependContext: "## User\nLikes tea." });
 
     const agentEnd = makeHook(hooks, "agent_end");
     agentEnd({ cursor: "42", last_turn_id: "turn-9" });
@@ -388,6 +442,129 @@ describe("openclaw plugin contract", () => {
     expect(memoryServer.requests[1].raw).toBe(
       '{"cursor":"42","last_turn_id":"turn-9"}',
     );
+  });
+
+  it("calls recall on empty-query background turns and returns prependContext", async () => {
+    const { api, hooks } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api);
+    const beforePrompt = makeHook(hooks, "before_prompt_build");
+
+    const context = await beforePrompt({});
+    expect(context).toEqual({ prependContext: "## User\nLikes tea." });
+    expect(memoryServer.requests).toHaveLength(1);
+    expect(memoryServer.requests[0].method).toBe("POST");
+    expect(memoryServer.requests[0].path).toBe("/v1/recall");
+    expect(memoryServer.requests[0].raw).toBe('{"query":""}');
+  });
+
+  it("returns undefined when empty-query recall formats to no context", async () => {
+    memoryServer.responder = () => ({ body: { items: [] } });
+    const { api, hooks } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api);
+    const beforePrompt = makeHook(hooks, "before_prompt_build");
+
+    expect(await beforePrompt({})).toBeUndefined();
+    expect(memoryServer.requests).toHaveLength(1);
+    expect(memoryServer.requests[0].raw).toBe('{"query":""}');
+  });
+
+  it("routes hooks and tools per agentId with per-agent apiKeys", async () => {
+    const { api, hooks, toolsFor } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+      apiKeys: { alice: "key-alice", bob: "key-bob" },
+    });
+    register(api);
+    const beforePrompt = makeHook(hooks, "before_prompt_build");
+    const agentEnd = makeHook(hooks, "agent_end");
+
+    await beforePrompt({ query: "a" }, { agentId: "alice" });
+    agentEnd({ cursor: "1", last_turn_id: "t1" }, { agentId: "bob" });
+    const recallBob = await toolsFor("bob").memory_recall.execute({ query: "b" });
+    expect(toolJson(recallBob)).toEqual(RECALL_RESPONSE);
+    await memoryServer.waitForRequests(3);
+
+    expect(memoryServer.requests.map((request) => request.headers["x-api-key"])).toEqual([
+      "key-alice",
+      "key-bob",
+      "key-bob",
+    ]);
+
+    for (const protoKey of ["toString", "__proto__", "constructor"]) {
+      const beforePromptIndex = memoryServer.requests.length;
+      await beforePrompt({ query: "x" }, { agentId: protoKey });
+      await memoryServer.waitForRequests(beforePromptIndex + 1);
+      expect(
+        memoryServer.requests[beforePromptIndex].headers["x-api-key"],
+      ).toBe("secret-key");
+
+      const toolIndex = memoryServer.requests.length;
+      await toolsFor(protoKey).memory_recall.execute({ query: "y" });
+      await memoryServer.waitForRequests(toolIndex + 1);
+      expect(memoryServer.requests[toolIndex].headers["x-api-key"]).toBe(
+        "secret-key",
+      );
+
+      const watermarkIndex = memoryServer.requests.length;
+      agentEnd({ cursor: "2", last_turn_id: "t2" }, { agentId: protoKey });
+      await memoryServer.waitForRequests(watermarkIndex + 1);
+      expect(memoryServer.requests[watermarkIndex].path).toBe(
+        "/v1/watermarks/openclaw",
+      );
+      expect(memoryServer.requests[watermarkIndex].headers["x-api-key"]).toBe(
+        "secret-key",
+      );
+    }
+  });
+
+  it("serializes agent_end watermark writes per agent key without blocking other keys", async () => {
+    memoryServer.responder = (record) =>
+      record.method === "PUT"
+        ? { delayMs: 100, body: { ok: true } }
+        : defaultResponder(record);
+    const { api, hooks } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+      apiKeys: { alice: "key-alice", bob: "key-bob" },
+    });
+    register(api);
+    const agentEnd = makeHook(hooks, "agent_end");
+
+    agentEnd(
+      { cursor: "2026-01-01T00:00:00.000Z", last_turn_id: "alice-1" },
+      { agentId: "alice" },
+    );
+    agentEnd(
+      { cursor: "2026-01-01T00:00:01.000Z", last_turn_id: "alice-2" },
+      { agentId: "alice" },
+    );
+    agentEnd(
+      { cursor: "2026-01-01T00:00:00.000Z", last_turn_id: "bob-1" },
+      { agentId: "bob" },
+    );
+    agentEnd(
+      { cursor: "2026-01-01T00:00:01.000Z", last_turn_id: "bob-2" },
+      { agentId: "bob" },
+    );
+    await memoryServer.waitForRequests(4);
+
+    expect(memoryServer.maxActiveWatermarkRequests).toBe(2);
+    for (const [key, turns] of [
+      ["key-alice", ["alice-1", "alice-2"]],
+      ["key-bob", ["bob-1", "bob-2"]],
+    ] as const) {
+      expect(
+        memoryServer.requests
+          .filter((request) => request.headers["x-api-key"] === key)
+          .map((request) => (request.body as Record<string, string>).last_turn_id),
+      ).toEqual(turns);
+    }
   });
 
   it("defaults agent_end watermark cursor to an ISO-8601 UTC timestamp", async () => {
@@ -455,7 +632,7 @@ describe("openclaw plugin contract", () => {
       const beforePrompt = makeHook(hooks, "before_prompt_build");
 
       const started = Date.now();
-      expect(await beforePrompt({ query: "q" })).toBe("");
+      expect(await beforePrompt({ query: "q" })).toBeUndefined();
       expect(Date.now() - started).toBeLessThan(mode === "timeout" ? 1100 : 1000);
     },
   );
@@ -518,7 +695,7 @@ describe("openclaw plugin contract", () => {
       register(api);
 
       const result = await tools[toolName].execute(params);
-      expect(JSON.parse(String(result))).toEqual({
+      expect(toolJson(result)).toEqual({
         error: {
           code: "invalid_input",
           message: "id must be a non-empty string",
@@ -548,7 +725,7 @@ describe("openclaw plugin contract", () => {
       register(api);
 
       const result = await tools.memory_read.execute(params);
-      expect(JSON.parse(String(result))).toEqual({
+      expect(toolJson(result)).toEqual({
         error: { code: "invalid_input", message },
       });
       expect(memoryServer.requests).toEqual([]);
@@ -572,10 +749,10 @@ describe("openclaw plugin contract", () => {
       limit: 10,
       cursor: "opaque",
     });
-    expect(JSON.parse(String(listed))).toEqual(LIST_RESPONSE);
+    expect(toolJson(listed)).toEqual(LIST_RESPONSE);
 
     const listedDefault = await tools.memory_list.execute({});
-    expect(JSON.parse(String(listedDefault))).toEqual(LIST_RESPONSE);
+    expect(toolJson(listedDefault)).toEqual(LIST_RESPONSE);
 
     const found = await tools.memory_grep.execute({
       query: "tea",
@@ -588,7 +765,7 @@ describe("openclaw plugin contract", () => {
       context_lines: 1,
       max_matches: 5,
     });
-    expect(JSON.parse(String(found))).toEqual(GREP_RESPONSE);
+    expect(toolJson(found)).toEqual(GREP_RESPONSE);
 
     const byPath = await tools.memory_read.execute({
       id: "",
@@ -598,14 +775,14 @@ describe("openclaw plugin contract", () => {
       confirm: true,
       character: "alice",
     });
-    expect(JSON.parse(String(byPath))).toEqual(RANGE_READ_RESPONSE);
+    expect(toolJson(byPath)).toEqual(RANGE_READ_RESPONSE);
 
     const byIdRange = await tools.memory_read.execute({
       id: "note-1",
       start_line: 2,
       end_line: 5,
     });
-    expect(JSON.parse(String(byIdRange))).toEqual(NOTE_RESPONSE);
+    expect(toolJson(byIdRange)).toEqual(NOTE_RESPONSE);
 
     expect(
       memoryServer.requests.map((request) => [request.method, request.path]),
@@ -678,7 +855,7 @@ describe("openclaw plugin contract", () => {
     register(api);
 
     const result = await tools.memory_recall.execute({ query: "q" });
-    expect(JSON.parse(String(result))).toEqual({
+    expect(toolJson(result)).toEqual({
       error: { code: "http_500", message: "internal: boom" },
     });
   });
@@ -692,7 +869,7 @@ describe("openclaw plugin contract", () => {
     register(api);
 
     const result = await tools.memory_recall.execute({ query: "q" });
-    const parsed = JSON.parse(String(result));
+    const parsed = toolJson(result) as { error: { code: string; message: string } };
     expect(parsed.error.code).toBe("invalid_response");
     expect(typeof parsed.error.message).toBe("string");
   });
@@ -705,8 +882,36 @@ describe("openclaw plugin contract", () => {
     register(api);
 
     const result = await tools.memory_recall.execute("call-1", { query: "hello" });
-    expect(JSON.parse(String(result))).toEqual(RECALL_RESPONSE);
+    expect(toolJson(result)).toEqual(RECALL_RESPONSE);
     expect(memoryServer.requests[0].raw).toBe('{"query":"hello"}');
+  });
+
+  it("accepts the three-argument tool execute signature", async () => {
+    const { api, tools } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api);
+
+    const result = await tools.memory_recall.execute(
+      "call-3",
+      { query: "hello" },
+      new AbortController().signal,
+    );
+    expect(toolJson(result)).toEqual(RECALL_RESPONSE);
+    expect(memoryServer.requests[0].raw).toBe('{"query":"hello"}');
+  });
+
+  it("ignores array-shaped tool parameters", async () => {
+    const { api, tools } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api);
+
+    const result = await tools.memory_recall.execute([{ query: "hello" }]);
+    expect(toolJson(result)).toEqual(RECALL_RESPONSE);
+    expect(memoryServer.requests[0].raw).toBe("{}");
   });
 
   it("rejects non-http base URLs", () => {
@@ -771,13 +976,13 @@ describe("openclaw plugin contract", () => {
       scope: "private",
       max_tokens: 512,
     });
-    expect(JSON.parse(String(recall))).toEqual(RECALL_RESPONSE);
+    expect(toolJson(recall)).toEqual(RECALL_RESPONSE);
     const read = await tools.memory_read.execute({
       id: "note-1",
       confirm: true,
       character: "alice",
     });
-    expect(JSON.parse(String(read))).toEqual(NOTE_RESPONSE);
+    expect(toolJson(read)).toEqual(NOTE_RESPONSE);
     const write = await tools.memory_write.execute({
       category: "semantic",
       title: "T",
@@ -785,15 +990,15 @@ describe("openclaw plugin contract", () => {
       tags: ["x"],
       supersedes: ["old"],
     });
-    expect(JSON.parse(String(write))).toEqual(NOTE_RESPONSE);
+    expect(toolJson(write)).toEqual(NOTE_RESPONSE);
     const update = await tools.memory_update.execute({
       id: "note-1",
       mode: "append",
       body: "more",
     });
-    expect(JSON.parse(String(update))).toEqual(NOTE_RESPONSE);
+    expect(toolJson(update)).toEqual(NOTE_RESPONSE);
     const softForget = await tools.memory_forget.execute({ id: "note-1" });
-    expect(JSON.parse(String(softForget))).toEqual({
+    expect(toolJson(softForget)).toEqual({
       id: "note-1",
       rel_path: "semantic/user.md",
       hard_deleted: false,
@@ -802,7 +1007,7 @@ describe("openclaw plugin contract", () => {
       id: "note-1",
       hard_delete: true,
     });
-    expect(JSON.parse(String(hardForget))).toEqual({
+    expect(toolJson(hardForget)).toEqual({
       id: "note-1",
       rel_path: "semantic/user.md",
       hard_deleted: true,
@@ -865,7 +1070,7 @@ describe("openclaw plugin contract", () => {
       });
       const beforePrompt = makeHook(hooks, "before_prompt_build");
       const context = await beforePrompt({ query: "q" });
-      expect(context).toBe(tc.expected);
+      expect(context).toEqual({ prependContext: tc.expected });
     });
   }
 
@@ -890,8 +1095,8 @@ describe("openclaw plugin contract", () => {
       now: () => new Date("2026-12-18T12:00:00Z"),
     });
     const beforePrompt = makeHook(hooks, "before_prompt_build");
-    expect(await beforePrompt({ query: "q" })).toBe(
-      "## Note [2026-12-17 (1d ago)]\nBody",
-    );
+    expect(await beforePrompt({ query: "q" })).toEqual({
+      prependContext: "## Note [2026-12-17 (1d ago)]\nBody",
+    });
   });
 });

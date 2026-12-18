@@ -1,39 +1,33 @@
-import {
-  DEFAULT_TIMEOUT_MS,
-  YuiMemoryClient,
-  YuiMemoryError,
-  type GrepRequest,
-  type ListNotesParams,
-  type ReadRequest,
-} from "./client";
-import { formatRecall, resolveTimezone } from "./format";
+import { readFileSync } from "node:fs";
+
+import { DEFAULT_TIMEOUT_MS, YuiMemoryClient } from "./client.js";
+import { formatRecall, resolveTimezone } from "./format.js";
+import { buildTools, type PluginTool } from "./tools.js";
 
 export {
   DEFAULT_TIMEOUT_MS,
   YuiMemoryClient,
   YuiMemoryError,
-} from "./client";
+} from "./client.js";
 export type {
   GrepRequest,
   ListNotesParams,
   ReadOptions,
   ReadRequest,
-} from "./client";
+} from "./client.js";
+export type { PluginTool } from "./tools.js";
 
 export type HookHandler = (event: unknown, ctx?: unknown) => unknown;
-export type PluginTool = {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-  execute: (...args: unknown[]) => Promise<unknown>;
-};
 
 export interface PluginApi {
   config?: Record<string, unknown>;
   pluginConfig?: Record<string, unknown>;
   on?: (event: string, handler: HookHandler) => void;
   registerHook?: (event: string, handler: HookHandler) => void;
-  registerTool: (tool: PluginTool) => void;
+  registerTool: (
+    tool: PluginTool | ((ctx?: { agentId?: string }) => PluginTool[]),
+    opts?: { names?: string[] },
+  ) => void;
 }
 
 export interface PluginConfig {
@@ -41,16 +35,17 @@ export interface PluginConfig {
   base_url?: string;
   apiKey?: string;
   api_key?: string;
+  apiKeys?: Record<string, string>;
   timeoutMs?: number;
   timeout_ms?: number;
   timezone?: string;
   now?: () => Date;
 }
 
-const STR = { type: "string" };
-const BOOL = { type: "boolean" };
-const INT = { type: "integer" };
-const STRS = { type: "array", items: { type: "string" } };
+const manifest = JSON.parse(
+  readFileSync(new URL("../openclaw.plugin.json", import.meta.url), "utf-8"),
+) as { contracts: { tools: string[] } };
+const TOOL_NAMES = manifest.contracts.tools;
 
 function resolveConfig(api: PluginApi, overrides?: PluginConfig) {
   const merged = {
@@ -68,12 +63,42 @@ function resolveConfig(api: PluginApi, overrides?: PluginConfig) {
   }
   const apiKey =
     merged.apiKey ?? merged.api_key ?? process.env.YUI_MEMORY_API_KEY ?? "";
+  const apiKeys = merged.apiKeys;
   const timeoutMs = merged.timeoutMs ?? merged.timeout_ms ?? DEFAULT_TIMEOUT_MS;
   const timezone = resolveTimezone(
     merged.timezone ?? process.env.YUI_MEMORY_TIMEZONE ?? "UTC",
   );
   const now = merged.now ?? (() => new Date());
-  return { baseUrl, apiKey, timeoutMs, timezone, now };
+  return { baseUrl, apiKey, apiKeys, timeoutMs, timezone, now };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function resolveApiKey(
+  defaultKey: string,
+  apiKeys: unknown,
+  agentId: unknown,
+): string {
+  if (
+    typeof agentId === "string" &&
+    agentId.length > 0 &&
+    isPlainObject(apiKeys) &&
+    Object.hasOwn(apiKeys, agentId)
+  ) {
+    const key = apiKeys[agentId];
+    if (typeof key === "string" && key.trim().length > 0) {
+      return key;
+    }
+  }
+  return defaultKey;
+}
+
+function ctxAgentId(ctx: unknown): string | undefined {
+  if (!ctx || typeof ctx !== "object") return undefined;
+  const agentId = (ctx as { agentId?: unknown }).agentId;
+  return typeof agentId === "string" ? agentId : undefined;
 }
 
 function addHook(api: PluginApi, event: string, handler: HookHandler): void {
@@ -88,52 +113,6 @@ function addHook(api: PluginApi, event: string, handler: HookHandler): void {
   throw new Error(`plugin api cannot register hook: ${event}`);
 }
 
-function toolParams(args: unknown[]): Record<string, unknown> {
-  const candidate = args.length > 1 ? args[1] : args[0];
-  return candidate && typeof candidate === "object"
-    ? (candidate as Record<string, unknown>)
-    : {};
-}
-
-function requireId(params: Record<string, unknown>): string {
-  const id = params.id;
-  if (typeof id !== "string" || id.trim().length === 0) {
-    throw new YuiMemoryError("invalid_input", "id must be a non-empty string");
-  }
-  return id;
-}
-
-function defineTool(
-  name: string,
-  description: string,
-  properties: Record<string, unknown>,
-  required: string[],
-  run: (params: Record<string, unknown>) => Promise<unknown>,
-): PluginTool {
-  return {
-    name,
-    description,
-    parameters: { type: "object", properties, required },
-    execute: async (...args: unknown[]) => {
-      try {
-        return JSON.stringify(await run(toolParams(args)));
-      } catch (error) {
-        if (error instanceof YuiMemoryError) {
-          return JSON.stringify({
-            error: { code: error.code, message: error.message },
-          });
-        }
-        return JSON.stringify({
-          error: {
-            code: "internal_error",
-            message: error instanceof Error ? error.message : String(error),
-          },
-        });
-      }
-    },
-  };
-}
-
 function extractQuery(event: unknown): string {
   if (typeof event === "string") return event;
   if (!event || typeof event !== "object") return "";
@@ -144,24 +123,38 @@ function extractQuery(event: unknown): string {
 }
 
 export function register(api: PluginApi, overrides?: PluginConfig): void {
-  const { baseUrl, apiKey, timeoutMs, timezone, now } = resolveConfig(
+  const { baseUrl, apiKey, apiKeys, timeoutMs, timezone, now } = resolveConfig(
     api,
     overrides,
   );
-  const client = new YuiMemoryClient({ baseUrl, apiKey, timeoutMs });
-  let pendingWatermark: Promise<unknown> = Promise.resolve();
+  const clients = new Map<string, YuiMemoryClient>();
+  const pendingWatermarks = new Map<string, Promise<unknown>>();
+  const clientForKey = (key: string): YuiMemoryClient => {
+    let client = clients.get(key);
+    if (!client) {
+      client = new YuiMemoryClient({ baseUrl, apiKey: key, timeoutMs });
+      clients.set(key, client);
+    }
+    return client;
+  };
+  const clientFor = (agentId?: string): YuiMemoryClient =>
+    clientForKey(resolveApiKey(apiKey, apiKeys, agentId));
 
-  addHook(api, "before_prompt_build", async (event) => {
+  addHook(api, "before_prompt_build", async (event, ctx) => {
     const query = extractQuery(event);
-    if (!query) return "";
     try {
-      return formatRecall(await client.recall({ query }), now(), timezone);
+      const formatted = formatRecall(
+        await clientFor(ctxAgentId(ctx)).recall({ query }),
+        now(),
+        timezone,
+      );
+      return formatted ? { prependContext: formatted } : undefined;
     } catch {
-      return "";
+      return undefined;
     }
   });
 
-  addHook(api, "agent_end", (event) => {
+  addHook(api, "agent_end", (event, ctx) => {
     const data = (event && typeof event === "object" ? event : {}) as Record<
       string,
       unknown
@@ -178,107 +171,17 @@ export function register(api: PluginApi, overrides?: PluginConfig): void {
             : data.turn_id !== undefined
               ? String(data.turn_id)
               : "";
-    pendingWatermark = pendingWatermark
-      .then(() => client.putWatermark("openclaw", cursor, lastTurnId))
+    const key = resolveApiKey(apiKey, apiKeys, ctxAgentId(ctx));
+    const pending = (pendingWatermarks.get(key) ?? Promise.resolve())
+      .then(() => clientForKey(key).putWatermark("openclaw", cursor, lastTurnId))
       .catch(() => {});
+    pendingWatermarks.set(key, pending);
     return undefined;
   });
 
-  api.registerTool(
-    defineTool(
-      "memory_recall",
-      'Ranked semantic search over long-term memories ("what do I know about X").',
-      {
-        query: STR, scope: STR, explicit: BOOL, include_cross_read: BOOL,
-        max_tokens: INT, categories: STRS, confirm_ask_first: STRS,
-      },
-      ["query"],
-      (params) => client.recall(params),
-    ),
-  );
-
-  api.registerTool(
-    defineTool(
-      "memory_list",
-      "Browse note paths and metadata without content. Typical flow: memory_list/memory_grep -> memory_read.",
-      {
-        category: STR, glob: STR, status: STR, include_invalid: BOOL,
-        scope: STR, sort: STR, limit: INT, cursor: STR,
-      },
-      [],
-      (params) => client.listNotes(params as unknown as ListNotesParams),
-    ),
-  );
-
-  api.registerTool(
-    defineTool(
-      "memory_grep",
-      "Exact substring or RE2 regex search across note bodies, returning 1-based line numbers. Searches bodies only.",
-      {
-        query: STR, regex: BOOL, case_sensitive: BOOL, category: STR, glob: STR,
-        include_invalid: BOOL, scope: STR, context_lines: INT, max_matches: INT,
-      },
-      ["query"],
-      (params) => client.grep(params as unknown as GrepRequest),
-    ),
-  );
-
-  api.registerTool(
-    defineTool(
-      "memory_read",
-      "Read one memory note by id or path, optionally a 1-based line range, with incoming backlinks. Provide either id or path.",
-      {
-        id: STR, path: STR, start_line: INT, end_line: INT,
-        confirm: BOOL, character: STR,
-      },
-      [],
-      (params) => client.readNote(params as unknown as ReadRequest),
-    ),
-  );
-
-  api.registerTool(
-    defineTool(
-      "memory_write",
-      "Create a memory note.",
-      {
-        category: STR, slug: STR, title: STR, body: STR, tags: STRS,
-        triggers: STRS, supersedes: STRS, recall_policy: STR, occurred_at: STR,
-        due_at: STR, status: STR, affect_resolved: BOOL, resolution_note: STR,
-      },
-      ["category", "title", "body"],
-      (params) => client.write(params),
-    ),
-  );
-
-  api.registerTool(
-    defineTool(
-      "memory_update",
-      "Update a memory note.",
-      {
-        id: STR, mode: STR, body: STR, title: STR, tags: STRS, triggers: STRS,
-        recall_policy: STR, status: STR, due_at: STR, affect_resolved: BOOL,
-        resolution_note: STR,
-      },
-      ["id"],
-      (params) => {
-        const id = requireId(params);
-        const body = { ...params };
-        delete body.id;
-        return client.update(id, body);
-      },
-    ),
-  );
-
-  api.registerTool(
-    defineTool(
-      "memory_forget",
-      "Forget a memory note (soft invalidation by default).",
-      { id: STR, hard_delete: BOOL },
-      ["id"],
-      (params) =>
-        client.forget(requireId(params), Boolean(params.hard_delete ?? false)),
-    ),
-  );
+  api.registerTool((ctx) => buildTools(clientFor(ctxAgentId(ctx))), {
+    names: TOOL_NAMES,
+  });
 }
 
 const plugin = {
