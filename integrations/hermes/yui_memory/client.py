@@ -86,14 +86,50 @@ class YuiMemoryClient:
     def recall(self, payload: dict[str, Any]) -> Any:
         return self._request("POST", "/v1/recall", payload)
 
-    def read(self, note_id: str, confirm: bool = False, character: str | None = None) -> Any:
+    def list_notes(self, params: dict[str, Any] | None = None) -> Any:
         query: list[tuple[str, str]] = []
+        for key, value in (params or {}).items():
+            if value is None:
+                continue
+            if isinstance(value, bool):
+                query.append((key, "true" if value else "false"))
+            else:
+                query.append((key, str(value)))
+        return self._request("GET", "/v1/notes", query=query or None)
+
+    def grep(self, payload: dict[str, Any]) -> Any:
+        return self._request("POST", "/v1/grep", payload)
+
+    def read(
+        self,
+        note_id: str | None = None,
+        *,
+        path: str | None = None,
+        confirm: bool = False,
+        character: str | None = None,
+        start_line: int | None = None,
+        end_line: int | None = None,
+    ) -> Any:
+        has_id = isinstance(note_id, str) and bool(note_id.strip())
+        has_path = isinstance(path, str) and bool(path.strip())
+        if has_id == has_path:
+            raise ValueError("provide exactly one of id or path as a non-empty string")
+        query: list[tuple[str, str]] = []
+        if has_path:
+            query.append(("path", path))
         if confirm:
             query.append(("confirm", "true"))
         if character:
             query.append(("character", character))
-        path = f"/v1/notes/{urllib.parse.quote(note_id, safe='')}"
-        return self._request("GET", path, query=query or None)
+        if start_line is not None:
+            query.append(("start_line", str(start_line)))
+        if end_line is not None:
+            query.append(("end_line", str(end_line)))
+        if has_path:
+            endpoint = "/v1/notes/by-path"
+        else:
+            endpoint = f"/v1/notes/{urllib.parse.quote(note_id, safe='')}"
+        return self._request("GET", endpoint, query=query or None)
 
     def write(self, payload: dict[str, Any]) -> Any:
         return self._request("POST", "/v1/notes", payload)

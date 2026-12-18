@@ -2,6 +2,7 @@ package mcpapi
 
 import (
 	"context"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -44,11 +45,26 @@ func (t *tools) read(ctx context.Context, _ *mcp.CallToolRequest, in readInput) 
 	if err != nil {
 		return nil, nil, toolErr(err)
 	}
-	note, err := t.svc.ReadNote(ctx, principal, in.ID, in.Character, in.Confirm)
+	hasID := strings.TrimSpace(in.ID) != ""
+	hasPath := strings.TrimSpace(in.Path) != ""
+	if hasID == hasPath {
+		return nil, nil, toolErr(model.ErrInvalidInput)
+	}
+	ref := in.ID
+	if hasPath {
+		ref = in.Path
+	}
+	view, err := t.svc.ReadNoteView(ctx, principal, ref, model.ReadNoteOptions{
+		Character: in.Character,
+		Confirm:   in.Confirm,
+		StartLine: in.StartLine,
+		EndLine:   in.EndLine,
+		PathOnly:  hasPath,
+	})
 	if err != nil {
 		return nil, nil, toolErr(err)
 	}
-	return jsonResult(note.View())
+	return jsonResult(view)
 }
 
 func (t *tools) write(ctx context.Context, _ *mcp.CallToolRequest, in writeInput) (*mcp.CallToolResult, any, error) {

@@ -127,13 +127,28 @@ func (s *Server) handleGetNote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	character := r.URL.Query().Get("character")
-	note, err := s.svc.ReadNote(r.Context(), principal, r.PathValue("id"), character, confirm)
+	startLine, err := parseIntQuery(r, "start_line")
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, note.View())
+	endLine, err := parseIntQuery(r, "end_line")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	character := r.URL.Query().Get("character")
+	view, err := s.svc.ReadNoteView(r.Context(), principal, r.PathValue("id"), model.ReadNoteOptions{
+		Character: character,
+		Confirm:   confirm,
+		StartLine: startLine,
+		EndLine:   endLine,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 type patchNoteRequest struct {

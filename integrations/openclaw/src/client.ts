@@ -17,6 +17,41 @@ export interface YuiMemoryClientOptions {
   timeoutMs?: number;
 }
 
+export interface ListNotesParams {
+  category?: string;
+  glob?: string;
+  status?: string;
+  include_invalid?: boolean;
+  scope?: string;
+  sort?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface GrepRequest {
+  query: string;
+  regex?: boolean;
+  case_sensitive?: boolean;
+  category?: string;
+  glob?: string;
+  include_invalid?: boolean;
+  scope?: string;
+  context_lines?: number;
+  max_matches?: number;
+}
+
+export interface ReadOptions {
+  confirm?: boolean;
+  character?: string;
+  start_line?: number;
+  end_line?: number;
+}
+
+export interface ReadRequest extends ReadOptions {
+  id?: string;
+  path?: string;
+}
+
 export class YuiMemoryClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -101,16 +136,81 @@ export class YuiMemoryClient {
     return this.request("POST", "/v1/recall", args);
   }
 
-  read(id: string, confirm = false, character?: string): Promise<unknown> {
+  listNotes(params: ListNotesParams = {}): Promise<unknown> {
     const query: Array<[string, string]> = [];
-    if (confirm) query.push(["confirm", "true"]);
-    if (character) query.push(["character", character]);
+    if (params.category) query.push(["category", params.category]);
+    if (params.glob) query.push(["glob", params.glob]);
+    if (params.status) query.push(["status", params.status]);
+    if (params.include_invalid) query.push(["include_invalid", "true"]);
+    if (params.scope) query.push(["scope", params.scope]);
+    if (params.sort) query.push(["sort", params.sort]);
+    if (params.limit !== undefined) query.push(["limit", String(params.limit)]);
+    if (params.cursor) query.push(["cursor", params.cursor]);
     return this.request(
       "GET",
-      `/v1/notes/${encodeURIComponent(id)}`,
+      "/v1/notes",
       undefined,
       query.length > 0 ? query : undefined,
     );
+  }
+
+  grep(payload: GrepRequest): Promise<unknown> {
+    return this.request("POST", "/v1/grep", payload);
+  }
+
+  async read(
+    idOrInput: string | ReadRequest,
+    optsOrConfirm: ReadOptions | boolean = {},
+    character?: string,
+  ): Promise<unknown> {
+    if (typeof idOrInput === "string") {
+      const opts: ReadOptions =
+        typeof optsOrConfirm === "boolean"
+          ? { confirm: optsOrConfirm, character }
+          : optsOrConfirm;
+      return this.readNote({ ...opts, id: idOrInput });
+    }
+    return this.readNote(idOrInput);
+  }
+
+  readNote(input: ReadRequest): Promise<unknown> {
+    return this.readRequest(input);
+  }
+
+  readByPath(path: string, opts: ReadOptions = {}): Promise<unknown> {
+    return this.readNote({ ...opts, path });
+  }
+
+  private async readRequest(input: ReadRequest): Promise<unknown> {
+    const id = typeof input.id === "string" ? input.id.trim() : "";
+    const relPath = typeof input.path === "string" ? input.path.trim() : "";
+    const hasId = id.length > 0;
+    const hasPath = relPath.length > 0;
+    if (hasId === hasPath) {
+      throw new YuiMemoryError(
+        "invalid_input",
+        hasId
+          ? "provide either id or path, not both"
+          : "exactly one of id or path is required",
+      );
+    }
+    const query: Array<[string, string]> = [];
+    let path: string;
+    if (hasPath) {
+      query.push(["path", relPath]);
+      path = "/v1/notes/by-path";
+    } else {
+      path = `/v1/notes/${encodeURIComponent(id)}`;
+    }
+    if (input.start_line !== undefined) {
+      query.push(["start_line", String(input.start_line)]);
+    }
+    if (input.end_line !== undefined) {
+      query.push(["end_line", String(input.end_line)]);
+    }
+    if (input.confirm) query.push(["confirm", "true"]);
+    if (input.character) query.push(["character", input.character]);
+    return this.request("GET", path, undefined, query);
   }
 
   write(args: Record<string, unknown>): Promise<unknown> {

@@ -1,6 +1,23 @@
-import { DEFAULT_TIMEOUT_MS, YuiMemoryClient, YuiMemoryError } from "./client";
+import {
+  DEFAULT_TIMEOUT_MS,
+  YuiMemoryClient,
+  YuiMemoryError,
+  type GrepRequest,
+  type ListNotesParams,
+  type ReadRequest,
+} from "./client";
 
-export { DEFAULT_TIMEOUT_MS, YuiMemoryClient, YuiMemoryError } from "./client";
+export {
+  DEFAULT_TIMEOUT_MS,
+  YuiMemoryClient,
+  YuiMemoryError,
+} from "./client";
+export type {
+  GrepRequest,
+  ListNotesParams,
+  ReadOptions,
+  ReadRequest,
+} from "./client";
 
 export type HookHandler = (event: unknown, ctx?: unknown) => unknown;
 export type PluginTool = {
@@ -179,7 +196,7 @@ export function register(api: PluginApi, overrides?: PluginConfig): void {
   api.registerTool(
     defineTool(
       "memory_recall",
-      "Recall relevant long-term memories for the current turn.",
+      'Ranked semantic search over long-term memories ("what do I know about X").',
       {
         query: STR, scope: STR, explicit: BOOL, include_cross_read: BOOL,
         max_tokens: INT, categories: STRS, confirm_ask_first: STRS,
@@ -191,16 +208,40 @@ export function register(api: PluginApi, overrides?: PluginConfig): void {
 
   api.registerTool(
     defineTool(
+      "memory_list",
+      "Browse note paths and metadata without content. Typical flow: memory_list/memory_grep -> memory_read.",
+      {
+        category: STR, glob: STR, status: STR, include_invalid: BOOL,
+        scope: STR, sort: STR, limit: INT, cursor: STR,
+      },
+      [],
+      (params) => client.listNotes(params as unknown as ListNotesParams),
+    ),
+  );
+
+  api.registerTool(
+    defineTool(
+      "memory_grep",
+      "Exact substring or RE2 regex search across note bodies, returning 1-based line numbers. Searches bodies only.",
+      {
+        query: STR, regex: BOOL, case_sensitive: BOOL, category: STR, glob: STR,
+        include_invalid: BOOL, scope: STR, context_lines: INT, max_matches: INT,
+      },
+      ["query"],
+      (params) => client.grep(params as unknown as GrepRequest),
+    ),
+  );
+
+  api.registerTool(
+    defineTool(
       "memory_read",
-      "Read one memory note by id.",
-      { id: STR, confirm: BOOL, character: STR },
-      ["id"],
-      (params) =>
-        client.read(
-          requireId(params),
-          Boolean(params.confirm ?? false),
-          params.character == null ? undefined : String(params.character),
-        ),
+      "Read one memory note by id or path, optionally a 1-based line range, with incoming backlinks. Provide either id or path.",
+      {
+        id: STR, path: STR, start_line: INT, end_line: INT,
+        confirm: BOOL, character: STR,
+      },
+      [],
+      (params) => client.readNote(params as unknown as ReadRequest),
     ),
   );
 

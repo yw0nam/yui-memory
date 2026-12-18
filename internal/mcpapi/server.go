@@ -30,11 +30,19 @@ func registerTools(server *mcp.Server, svc *service.Service) {
 	handlers := &tools{svc: svc}
 	mcp.AddTool[recallInput, any](server, &mcp.Tool{
 		Name:        "memory_recall",
-		Description: "Recall memories relevant to the current context.",
+		Description: `Ranked semantic search over long-term memories ("what do I know about X").`,
 	}, handlers.recall)
+	mcp.AddTool[listInput, any](server, &mcp.Tool{
+		Name:        "memory_list",
+		Description: "Browse note paths and metadata without content. Typical flow: memory_list/memory_grep -> memory_read.",
+	}, handlers.list)
+	mcp.AddTool[grepInput, any](server, &mcp.Tool{
+		Name:        "memory_grep",
+		Description: "Exact substring or RE2 regex search across note bodies, returning 1-based line numbers. Searches bodies only.",
+	}, handlers.grep)
 	mcp.AddTool[readInput, any](server, &mcp.Tool{
 		Name:        "memory_read",
-		Description: "Read a single memory note by ID.",
+		Description: "Read one memory note by id or path, optionally a 1-based line range, with incoming backlinks. Provide either id or path.",
 	}, handlers.read)
 	mcp.AddTool[writeInput, any](server, &mcp.Tool{
 		Name:        "memory_write",
@@ -61,7 +69,10 @@ type recallInput struct {
 }
 
 type readInput struct {
-	ID        string `json:"id"`
+	ID        string `json:"id,omitempty"`
+	Path      string `json:"path,omitempty"`
+	StartLine int    `json:"start_line,omitempty"`
+	EndLine   int    `json:"end_line,omitempty"`
 	Confirm   bool   `json:"confirm,omitempty"`
 	Character string `json:"character,omitempty"`
 }

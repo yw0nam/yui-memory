@@ -2,6 +2,7 @@ import json
 import socket
 import threading
 import time
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -49,6 +50,31 @@ NOTE_RESPONSE = {
     "size_bytes": 10,
 }
 
+LIST_RESPONSE = {
+    "items": [
+        {
+            "id": "note-1",
+            "rel_path": "semantic/user.md",
+            "category": "semantic",
+            "title": "User",
+            "tags": [],
+            "status": "",
+            "recall_policy": "normal",
+            "updated_at": "2026-12-17T00:00:00Z",
+        }
+    ],
+    "next_cursor": "",
+    "total": 1,
+}
+
+GREP_RESPONSE = {
+    "matches": [
+        {"rel_path": "semantic/user.md", "line": 1, "text": "Likes tea."}
+    ],
+    "scanned_files": 1,
+    "truncated": False,
+}
+
 
 def _default_responder(record):
     method = record["method"]
@@ -65,6 +91,12 @@ def _default_responder(record):
                 "updated_at": "2026-12-17T00:00:00Z",
             }
         }
+    if method == "GET" and path_only == "/v1/notes":
+        return {"body": LIST_RESPONSE}
+    if method == "GET" and path_only == "/v1/notes/by-path":
+        return {"body": NOTE_RESPONSE}
+    if method == "POST" and path_only == "/v1/grep":
+        return {"body": GREP_RESPONSE}
     if method == "GET" and path_only.startswith("/v1/notes/"):
         return {"body": NOTE_RESPONSE}
     if method == "POST" and path_only == "/v1/notes":
@@ -452,6 +484,8 @@ def test_tool_wrappers_map_to_rest_contract(memory_server):
     schemas = provider.get_tool_schemas()
     assert [schema["name"] for schema in schemas] == [
         "memory_recall",
+        "memory_list",
+        "memory_grep",
         "memory_read",
         "memory_write",
         "memory_update",
@@ -547,8 +581,6 @@ def test_tool_wrappers_return_structured_errors(memory_server):
 @pytest.mark.parametrize(
     ("tool_name", "arguments"),
     [
-        ("memory_read", {}),
-        ("memory_read", {"id": "   "}),
         ("memory_update", {"id": None}),
         ("memory_forget", {"id": 42}),
     ],
@@ -649,4 +681,250 @@ def test_provider_hermes_memory_provider_contract(memory_server):
     assert status.provider_label == "yui-memory"
     assert status.count == 1
     assert status.glyph == "\U0001f9e0"
+    provider.shutdown()
+
+
+def test_browse_tools_map_to_rest_contract(memory_server):
+    provider = YuiMemoryProvider(base_url=memory_server.base_url, api_key="secret-key")
+    provider.initialize("session-1")
+
+    listed = provider.handle_tool_call(
+        "memory_list",
+        {
+            "category": "semantic",
+            "glob": "**/*.md",
+            "status": "draft",
+            "include_invalid": True,
+            "scope": "private",
+            "sort": "path_asc",
+            "limit": 10,
+            "cursor": "abc",
+        },
+    )
+    assert json.loads(listed) == LIST_RESPONSE
+
+    grepped = provider.handle_tool_call(
+        "memory_grep",
+        {
+            "query": "tea",
+            "regex": True,
+            "case_sensitive": False,
+            "category": "semantic",
+            "glob": "*.md",
+            "include_invalid": True,
+            "scope": "private",
+            "context_lines": 1,
+            "max_matches": 5,
+        },
+    )
+    assert json.loads(grepped) == GREP_RESPONSE
+
+    read_path = provider.handle_tool_call(
+        "memory_read",
+        {
+            "path": "semantic/user.md",
+            "start_line": 2,
+            "end_line": 4,
+            "confirm": True,
+            "character": "bob",
+        },
+    )
+    assert json.loads(read_path) == NOTE_RESPONSE
+
+    read_id = provider.handle_tool_call(
+        "memory_read",
+        {"id": "note-1", "start_line": 1, "end_line": 2},
+    )
+    assert json.loads(read_id) == NOTE_RESPONSE
+
+    requests = memory_server.requests
+    assert requests[0]["method"] == "GET"
+    list_url = urllib.parse.urlsplit(requests[0]["path"])
+    assert list_url.path == "/v1/notes"
+    assert urllib.parse.parse_qs(list_url.query) == {
+        "category": ["semantic"],
+        "glob": ["**/*.md"],
+        "status": ["draft"],
+        "include_invalid": ["true"],
+        "scope": ["private"],
+        "sort": ["path_asc"],
+        "limit": ["10"],
+        "cursor": ["abc"],
+    }
+    assert requests[1]["method"] == "POST"
+    assert urllib.parse.urlsplit(requests[1]["path"]).path == "/v1/grep"
+    assert requests[1]["body"] == {
+        "query": "tea",
+        "regex": True,
+        "case_sensitive": False,
+        "category": "semantic",
+        "glob": "*.md",
+        "include_invalid": True,
+        "scope": "private",
+        "context_lines": 1,
+        "max_matches": 5,
+    }
+    assert requests[1]["headers"]["content-type"] == "application/json"
+    assert requests[2]["method"] == "GET"
+    path_url = urllib.parse.urlsplit(requests[2]["path"])
+    assert path_url.path == "/v1/notes/by-path"
+    assert urllib.parse.parse_qs(path_url.query) == {
+        "path": ["semantic/user.md"],
+        "start_line": ["2"],
+        "end_line": ["4"],
+        "confirm": ["true"],
+        "character": ["bob"],
+    }
+    assert requests[3]["path"] == "/v1/notes/note-1?start_line=1&end_line=2"
+    assert all(r["headers"]["x-api-key"] == "secret-key" for r in requests)
+    provider.shutdown()
+
+
+def test_client_browse_methods_validate_and_encode(memory_server):
+    client = YuiMemoryClient(base_url=memory_server.base_url, api_key="secret-key")
+    with pytest.raises(ValueError):
+        client.read()
+    with pytest.raises(ValueError):
+        client.read("note-1", path="semantic/user.md")
+    with pytest.raises(ValueError):
+        client.read("   ")
+    with pytest.raises(ValueError):
+        client.read(path="")
+
+    client.read("note-1", confirm=True, character="bob")
+    client.read(path="semantic/user.md", start_line=1, end_line=2)
+    client.list_notes({"category": "semantic", "glob": None, "include_invalid": False})
+    client.grep({"query": "tea"})
+
+    requests = memory_server.requests
+    assert requests[0]["path"] == "/v1/notes/note-1?confirm=true&character=bob"
+    assert requests[1]["path"] == "/v1/notes/by-path?path=semantic%2Fuser.md&start_line=1&end_line=2"
+    assert requests[2]["path"] == "/v1/notes?category=semantic&include_invalid=false"
+    assert requests[3]["method"] == "POST"
+    assert requests[3]["path"] == "/v1/grep"
+    assert requests[3]["body"] == {"query": "tea"}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({}, "query must be a non-empty string"),
+        ({"query": "   "}, "query must be a non-empty string"),
+        ({"query": 42}, "query must be a non-empty string"),
+    ],
+)
+def test_memory_grep_rejects_invalid_query(arguments, message, memory_server):
+    provider = YuiMemoryProvider(base_url=memory_server.base_url, api_key="secret-key")
+    provider.initialize("session-1")
+
+    result = provider.handle_tool_call("memory_grep", arguments)
+    assert json.loads(result) == {
+        "error": {"code": "invalid_input", "message": message}
+    }
+    assert memory_server.requests == []
+    provider.shutdown()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"id": "note-1", "path": "semantic/user.md"},
+        {"id": "   "},
+        {"path": ""},
+    ],
+)
+def test_memory_read_requires_exactly_one_of_id_or_path(arguments, memory_server):
+    provider = YuiMemoryProvider(base_url=memory_server.base_url, api_key="secret-key")
+    provider.initialize("session-1")
+
+    result = provider.handle_tool_call("memory_read", arguments)
+    error = json.loads(result)["error"]
+    assert error["code"] == "invalid_input"
+    assert "id or path" in error["message"]
+    assert memory_server.requests == []
+    provider.shutdown()
+
+
+def test_tool_schemas_describe_browse_tools():
+    provider = YuiMemoryProvider(base_url="http://127.0.0.1:1", api_key="secret-key")
+    schemas = provider.get_tool_schemas()
+    assert [schema["name"] for schema in schemas] == [
+        "memory_recall",
+        "memory_list",
+        "memory_grep",
+        "memory_read",
+        "memory_write",
+        "memory_update",
+        "memory_forget",
+    ]
+    by_name = {schema["name"]: schema for schema in schemas}
+    for schema in schemas:
+        parameters = schema["parameters"]
+        assert parameters["type"] == "object"
+        assert "oneOf" not in parameters
+        assert "anyOf" not in parameters
+
+    recall = by_name["memory_recall"]
+    assert recall["description"].startswith(
+        'Ranked semantic search over long-term memories ("what do I know about X").'
+    )
+
+    listed = by_name["memory_list"]
+    assert listed["description"] == (
+        "Browse note paths and metadata without content. "
+        "Typical flow: memory_list/memory_grep -> memory_read."
+    )
+    assert listed["parameters"]["required"] == []
+    assert listed["parameters"]["properties"] == {
+        "category": {"type": "string"},
+        "glob": {"type": "string"},
+        "status": {"type": "string"},
+        "include_invalid": {"type": "boolean"},
+        "scope": {"type": "string"},
+        "sort": {"type": "string"},
+        "limit": {"type": "integer"},
+        "cursor": {"type": "string"},
+    }
+
+    grepped = by_name["memory_grep"]
+    assert grepped["description"] == (
+        "Exact substring or RE2 regex search across note bodies, returning 1-based "
+        "line numbers. Searches bodies only."
+    )
+    assert grepped["parameters"]["required"] == ["query"]
+    assert grepped["parameters"]["properties"] == {
+        "query": {"type": "string"},
+        "regex": {"type": "boolean"},
+        "case_sensitive": {"type": "boolean"},
+        "category": {"type": "string"},
+        "glob": {"type": "string"},
+        "include_invalid": {"type": "boolean"},
+        "scope": {"type": "string"},
+        "context_lines": {"type": "integer"},
+        "max_matches": {"type": "integer"},
+    }
+
+    read = by_name["memory_read"]
+    assert read["description"] == (
+        "Read one memory note by id or path, optionally a 1-based line range, "
+        "with incoming backlinks. Provide either id or path."
+    )
+    assert read["parameters"]["required"] == []
+    assert read["parameters"]["properties"] == {
+        "id": {"type": "string"},
+        "path": {"type": "string"},
+        "start_line": {"type": "integer"},
+        "end_line": {"type": "integer"},
+        "confirm": {"type": "boolean"},
+        "character": {"type": "string"},
+    }
+
+    assert by_name["memory_write"]["parameters"]["required"] == [
+        "category",
+        "title",
+        "body",
+    ]
+    assert by_name["memory_update"]["parameters"]["required"] == ["id"]
+    assert by_name["memory_forget"]["parameters"]["required"] == ["id"]
     provider.shutdown()

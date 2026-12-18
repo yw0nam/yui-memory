@@ -56,6 +56,10 @@ func (s *Service) readCrossCharacter(ctx context.Context, p model.Principal, tar
 	if err != nil {
 		return model.Note{}, err
 	}
+	return validateCrossReadNote(p, target, note)
+}
+
+func validateCrossReadNote(p model.Principal, target string, note model.Note) (model.Note, error) {
 	if note.Frontmatter.InvalidAt != nil {
 		return model.Note{}, model.ErrNotFound
 	}
@@ -75,7 +79,8 @@ func (s *Service) readCrossCharacter(ctx context.Context, p model.Principal, tar
 		DueAt:           note.Frontmatter.DueAt,
 		Status:          note.Frontmatter.Status,
 	}
-	if _, keep := policy.FilterRecalledItem(p, item, model.ScopePrivate, false, false); !keep {
+	filtered, keep := policy.FilterRecalledItem(p, item, model.ScopePrivate, false, false)
+	if !keep || filtered.Redacted {
 		return model.Note{}, model.ErrForbidden
 	}
 	return note, nil

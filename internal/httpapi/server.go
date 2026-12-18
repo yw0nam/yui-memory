@@ -39,7 +39,10 @@ func NewServer(svc *service.Service, auth *policy.Authenticator, mcpHandler http
 	}
 	register("POST /v1/recall", s.handleRecall)
 	register("POST /v1/notes", s.handleCreateNote)
+	register("GET /v1/notes", s.handleListNotes)
+	register("GET /v1/notes/by-path", s.handleGetNoteByPath)
 	register("GET /v1/notes/{id}", s.handleGetNote)
+	register("POST /v1/grep", s.handleGrep)
 	register("PATCH /v1/notes/{id}", s.handlePatchNote)
 	register("DELETE /v1/notes/{id}", s.handleDeleteNote)
 	register("POST /v1/dream", s.handleDream)

@@ -94,6 +94,11 @@ type NoteView struct {
 	Category    Category   `json:"category"`
 	Body        string     `json:"body"`
 	Wikilinks   []Wikilink `json:"wikilinks,omitempty"`
+	Backlinks   []NoteRef  `json:"backlinks,omitempty"`
+	TotalLines  int        `json:"total_lines,omitempty"`
+	StartLine   int        `json:"start_line,omitempty"`
+	EndLine     int        `json:"end_line,omitempty"`
+	Truncated   bool       `json:"truncated,omitempty"`
 	ContentHash string     `json:"content_hash,omitempty"`
 	ModTime     time.Time  `json:"mod_time"`
 	SizeBytes   int64      `json:"size_bytes"`

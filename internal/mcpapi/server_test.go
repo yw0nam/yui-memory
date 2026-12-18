@@ -149,7 +149,7 @@ func decodeToolJSON[T any](t *testing.T, res *mcp.CallToolResult) T {
 	return out
 }
 
-func TestListToolsExactFiveToolsAndSchemas(t *testing.T) {
+func TestListToolsExactSevenToolsAndSchemas(t *testing.T) {
 	env := newMCPTestEnv(t)
 	session := connectSession(t, env.url, aliceKey)
 	result, err := session.ListTools(context.Background(), nil)
@@ -161,14 +161,19 @@ func TestListToolsExactFiveToolsAndSchemas(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	wantNames := []string{"memory_forget", "memory_read", "memory_recall", "memory_update", "memory_write"}
+	wantNames := []string{
+		"memory_forget", "memory_grep", "memory_list",
+		"memory_read", "memory_recall", "memory_update", "memory_write",
+	}
 	if strings.Join(names, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("tools = %v, want %v", names, wantNames)
 	}
 
 	wantFields := map[string][]string{
 		"memory_recall": {"categories", "confirm_ask_first", "explicit", "include_cross_read", "max_tokens", "query", "scope"},
-		"memory_read":   {"character", "confirm", "id"},
+		"memory_list":   {"category", "cursor", "glob", "include_invalid", "limit", "scope", "sort", "status"},
+		"memory_grep":   {"case_sensitive", "category", "context_lines", "glob", "include_invalid", "max_matches", "query", "regex", "scope"},
+		"memory_read":   {"character", "confirm", "end_line", "id", "path", "start_line"},
 		"memory_write":  {"affect_resolved", "body", "category", "due_at", "occurred_at", "recall_policy", "resolution_note", "slug", "status", "supersedes", "tags", "title", "triggers"},
 		"memory_update": {"affect_resolved", "body", "due_at", "id", "mode", "recall_policy", "resolution_note", "status", "tags", "title", "triggers"},
 		"memory_forget": {"hard_delete", "id"},

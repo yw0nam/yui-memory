@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .client import DEFAULT_TIMEOUT_MS, YuiMemoryClient, YuiMemoryError
+from .schemas import TOOL_SCHEMAS
 
 try:
     from agent.memory_provider import MemoryProvider as _BaseProvider
@@ -15,65 +16,6 @@ except ImportError:
     _BaseProvider = object  # type: ignore[assignment,misc]
 
 __all__ = ["YuiMemoryClient", "YuiMemoryError", "YuiMemoryProvider", "register"]
-
-_STR = {"type": "string"}
-_BOOL = {"type": "boolean"}
-_INT = {"type": "integer"}
-_STRS = {"type": "array", "items": _STR}
-
-
-def _tool(name: str, description: str, properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
-    return {
-        "name": name,
-        "description": description,
-        "parameters": {"type": "object", "properties": properties, "required": required},
-    }
-
-
-_TOOL_SCHEMAS = [
-    _tool(
-        "memory_recall",
-        "Recall relevant long-term memories for the current turn.",
-        {
-            "query": _STR, "scope": _STR, "explicit": _BOOL, "include_cross_read": _BOOL,
-            "max_tokens": _INT, "categories": _STRS, "confirm_ask_first": _STRS,
-        },
-        ["query"],
-    ),
-    _tool(
-        "memory_read",
-        "Read one memory note by id.",
-        {"id": _STR, "confirm": _BOOL, "character": _STR},
-        ["id"],
-    ),
-    _tool(
-        "memory_write",
-        "Create a memory note.",
-        {
-            "category": _STR, "slug": _STR, "title": _STR, "body": _STR, "tags": _STRS,
-            "triggers": _STRS, "supersedes": _STRS, "recall_policy": _STR,
-            "occurred_at": _STR, "due_at": _STR, "status": _STR,
-            "affect_resolved": _BOOL, "resolution_note": _STR,
-        },
-        ["category", "title", "body"],
-    ),
-    _tool(
-        "memory_update",
-        "Update a memory note.",
-        {
-            "id": _STR, "mode": _STR, "body": _STR, "title": _STR, "tags": _STRS,
-            "triggers": _STRS, "recall_policy": _STR, "status": _STR, "due_at": _STR,
-            "affect_resolved": _BOOL, "resolution_note": _STR,
-        },
-        ["id"],
-    ),
-    _tool(
-        "memory_forget",
-        "Forget a memory note (soft invalidation by default).",
-        {"id": _STR, "hard_delete": _BOOL},
-        ["id"],
-    ),
-]
 
 _EMPTY_STATUS = {
     "ok": False, "items": 0, "total_tokens": 0, "degraded": False,
@@ -237,19 +179,28 @@ class YuiMemoryProvider(_BaseProvider):
         return None
 
     def get_tool_schemas(self) -> list[dict[str, Any]]:
-        return copy.deepcopy(_TOOL_SCHEMAS)
+        return copy.deepcopy(TOOL_SCHEMAS)
 
     def handle_tool_call(self, name: str, arguments: dict[str, Any] | None = None, **kwargs: Any) -> str:
         args = dict(arguments or {})
         try:
             if name == "memory_recall":
                 result = self._client.recall(args)
+            elif name == "memory_list":
+                result = self._client.list_notes(args)
+            elif name == "memory_grep":
+                query = args.get("query")
+                if not isinstance(query, str) or not query.strip():
+                    raise ValueError("query must be a non-empty string")
+                result = self._client.grep(args)
             elif name == "memory_read":
-                note_id = _require_id(args)
                 result = self._client.read(
-                    note_id,
+                    args.pop("id", None),
+                    path=args.pop("path", None),
                     confirm=bool(args.pop("confirm", False)),
                     character=args.pop("character", None),
+                    start_line=args.pop("start_line", None),
+                    end_line=args.pop("end_line", None),
                 )
             elif name == "memory_write":
                 result = self._client.write(args)

@@ -48,6 +48,46 @@ const NOTE_RESPONSE = {
   size_bytes: 10,
 };
 
+const LIST_RESPONSE = {
+  items: [
+    {
+      id: "note-1",
+      rel_path: "semantic/user.md",
+      category: "semantic",
+      title: "User",
+      recall_policy: "normal",
+      updated_at: "2026-12-17T00:00:00Z",
+      size_bytes: 10,
+    },
+  ],
+  total: 1,
+};
+
+const GREP_RESPONSE = {
+  matches: [
+    {
+      id: "note-1",
+      rel_path: "semantic/user.md",
+      category: "semantic",
+      title: "User",
+      line: 1,
+      text: "Likes tea.",
+    },
+  ],
+  scanned_files: 1,
+  truncated: false,
+};
+
+const RANGE_READ_RESPONSE = {
+  ...NOTE_RESPONSE,
+  body: "line one\nline two",
+  total_lines: 2,
+  start_line: 1,
+  end_line: 2,
+  truncated: false,
+  backlinks: [],
+};
+
 type RecordedRequest = {
   method: string;
   path: string;
@@ -166,6 +206,15 @@ function defaultResponder(record: RecordedRequest): ResponseSpec {
       },
     };
   }
+  if (record.method === "GET" && pathOnly === "/v1/notes/by-path") {
+    return { body: RANGE_READ_RESPONSE };
+  }
+  if (record.method === "GET" && pathOnly === "/v1/notes") {
+    return { body: LIST_RESPONSE };
+  }
+  if (record.method === "POST" && pathOnly === "/v1/grep") {
+    return { body: GREP_RESPONSE };
+  }
   if (record.method === "GET" && pathOnly.startsWith("/v1/notes/")) {
     return { body: NOTE_RESPONSE };
   }
@@ -232,7 +281,7 @@ describe("openclaw plugin contract", () => {
     expect(manifest.memoryBackends).toBe(true);
   });
 
-  it("exposes default plugin metadata and registers hooks and five tools", () => {
+  it("exposes default plugin metadata and registers hooks and seven tools", () => {
     expect(plugin.id).toBe("yui-memory");
     expect(plugin.kind).toBe("memory");
     expect(typeof plugin.register).toBe("function");
@@ -245,11 +294,69 @@ describe("openclaw plugin contract", () => {
     expect(Object.keys(hooks).sort()).toEqual(["agent_end", "before_prompt_build"]);
     expect(Object.keys(tools)).toEqual([
       "memory_recall",
+      "memory_list",
+      "memory_grep",
       "memory_read",
       "memory_write",
       "memory_update",
       "memory_forget",
     ]);
+  });
+
+  it("declares seven tool schemas without top-level combinators", () => {
+    const { api, tools } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api);
+
+    const expectedProperties: Record<string, string[]> = {
+      memory_recall: [
+        "categories", "confirm_ask_first", "explicit", "include_cross_read",
+        "max_tokens", "query", "scope",
+      ],
+      memory_list: [
+        "category", "cursor", "glob", "include_invalid", "limit", "scope",
+        "sort", "status",
+      ],
+      memory_grep: [
+        "case_sensitive", "category", "context_lines", "glob", "include_invalid",
+        "max_matches", "query", "regex", "scope",
+      ],
+      memory_read: [
+        "character", "confirm", "end_line", "id", "path", "start_line",
+      ],
+      memory_write: [
+        "affect_resolved", "body", "category", "due_at", "occurred_at",
+        "recall_policy", "resolution_note", "slug", "status", "supersedes",
+        "tags", "title", "triggers",
+      ],
+      memory_update: [
+        "affect_resolved", "body", "due_at", "id", "mode", "recall_policy",
+        "resolution_note", "status", "tags", "title", "triggers",
+      ],
+      memory_forget: ["hard_delete", "id"],
+    };
+    expect(Object.keys(tools).sort()).toEqual(Object.keys(expectedProperties).sort());
+    for (const [name, properties] of Object.entries(expectedProperties)) {
+      const schema = tools[name].parameters as {
+        type?: unknown;
+        properties?: Record<string, unknown>;
+        required?: unknown;
+        oneOf?: unknown;
+        anyOf?: unknown;
+      };
+      expect(schema.type).toBe("object");
+      expect(Object.keys(schema.properties ?? {}).sort()).toEqual(properties);
+      expect(schema.oneOf).toBeUndefined();
+      expect(schema.anyOf).toBeUndefined();
+    }
+    expect(tools.memory_list.parameters.required).toEqual([]);
+    expect(tools.memory_grep.parameters.required).toEqual(["query"]);
+    expect(tools.memory_read.parameters.required).toEqual([]);
+    expect(tools.memory_recall.description.toLowerCase()).toContain("semantic");
+    expect(tools.memory_list.description.toLowerCase()).toContain("browse");
+    expect(tools.memory_grep.description.toLowerCase()).toContain("regex");
   });
 
   it("runs turn hooks in order with exact wire payloads and headers", async () => {
@@ -397,8 +504,6 @@ describe("openclaw plugin contract", () => {
   });
 
   const invalidIdCases: Array<[string, Record<string, unknown>]> = [
-    ["memory_read", {}],
-    ["memory_read", { id: "   " }],
     ["memory_update", { id: null }],
     ["memory_forget", { id: 42 }],
   ];
@@ -422,6 +527,144 @@ describe("openclaw plugin contract", () => {
       expect(memoryServer.requests).toEqual([]);
     },
   );
+
+  const invalidReadCases: Array<[Record<string, unknown>, string]> = [
+    [{}, "exactly one of id or path is required"],
+    [{ id: "   " }, "exactly one of id or path is required"],
+    [{ path: "   " }, "exactly one of id or path is required"],
+    [
+      { id: "note-1", path: "semantic/user.md" },
+      "provide either id or path, not both",
+    ],
+  ];
+
+  it.each(invalidReadCases)(
+    "memory_read rejects invalid target %j without HTTP calls",
+    async (params, message) => {
+      const { api, tools } = makeApi({
+        baseUrl: memoryServer.baseUrl,
+        apiKey: "secret-key",
+      });
+      register(api);
+
+      const result = await tools.memory_read.execute(params);
+      expect(JSON.parse(String(result))).toEqual({
+        error: { code: "invalid_input", message },
+      });
+      expect(memoryServer.requests).toEqual([]);
+    },
+  );
+
+  it("maps memory_list, memory_grep, and path/range memory_read to REST endpoints", async () => {
+    const { api, tools } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api);
+
+    const listed = await tools.memory_list.execute({
+      category: "semantic",
+      glob: "**/*.md",
+      status: "active",
+      include_invalid: true,
+      scope: "private",
+      sort: "path_asc",
+      limit: 10,
+      cursor: "opaque",
+    });
+    expect(JSON.parse(String(listed))).toEqual(LIST_RESPONSE);
+
+    const listedDefault = await tools.memory_list.execute({});
+    expect(JSON.parse(String(listedDefault))).toEqual(LIST_RESPONSE);
+
+    const found = await tools.memory_grep.execute({
+      query: "tea",
+      regex: false,
+      case_sensitive: true,
+      category: "semantic",
+      glob: "*.md",
+      include_invalid: false,
+      scope: "private",
+      context_lines: 1,
+      max_matches: 5,
+    });
+    expect(JSON.parse(String(found))).toEqual(GREP_RESPONSE);
+
+    const byPath = await tools.memory_read.execute({
+      id: "",
+      path: "semantic/user.md",
+      start_line: 1,
+      end_line: 2,
+      confirm: true,
+      character: "alice",
+    });
+    expect(JSON.parse(String(byPath))).toEqual(RANGE_READ_RESPONSE);
+
+    const byIdRange = await tools.memory_read.execute({
+      id: "note-1",
+      start_line: 2,
+      end_line: 5,
+    });
+    expect(JSON.parse(String(byIdRange))).toEqual(NOTE_RESPONSE);
+
+    expect(
+      memoryServer.requests.map((request) => [request.method, request.path]),
+    ).toEqual([
+      [
+        "GET",
+        "/v1/notes?category=semantic&glob=**%2F*.md&status=active&include_invalid=true&scope=private&sort=path_asc&limit=10&cursor=opaque",
+      ],
+      ["GET", "/v1/notes"],
+      ["POST", "/v1/grep"],
+      [
+        "GET",
+        "/v1/notes/by-path?path=semantic%2Fuser.md&start_line=1&end_line=2&confirm=true&character=alice",
+      ],
+      ["GET", "/v1/notes/note-1?start_line=2&end_line=5"],
+    ]);
+    expect(memoryServer.requests[2].body).toEqual({
+      query: "tea",
+      regex: false,
+      case_sensitive: true,
+      category: "semantic",
+      glob: "*.md",
+      include_invalid: false,
+      scope: "private",
+      context_lines: 1,
+      max_matches: 5,
+    });
+  });
+
+  it("keeps legacy client read signatures and rejects ambiguous targets", async () => {
+    const client = new YuiMemoryClient({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+
+    expect(await client.read("note-1", true, "alice")).toEqual(NOTE_RESPONSE);
+    expect(
+      await client.readByPath("semantic/user.md", { start_line: 1 }),
+    ).toEqual(RANGE_READ_RESPONSE);
+    expect(await client.listNotes({ limit: 2 })).toEqual(LIST_RESPONSE);
+    expect(await client.grep({ query: "tea" })).toEqual(GREP_RESPONSE);
+
+    await expect(client.read({})).rejects.toMatchObject({
+      name: "YuiMemoryError",
+      code: "invalid_input",
+    });
+    await expect(
+      client.read({ id: "note-1", path: "semantic/user.md" }),
+    ).rejects.toMatchObject({
+      name: "YuiMemoryError",
+      code: "invalid_input",
+    });
+    expect(memoryServer.requests.map((request) => request.path)).toEqual([
+      "/v1/notes/note-1?confirm=true&character=alice",
+      "/v1/notes/by-path?path=semantic%2Fuser.md&start_line=1",
+      "/v1/notes?limit=2",
+      "/v1/grep",
+    ]);
+  });
 
   it("returns structured error JSON from tool execute on HTTP errors", async () => {
     memoryServer.responder = () => ({

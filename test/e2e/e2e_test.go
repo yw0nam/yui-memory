@@ -449,7 +449,7 @@ func TestFullStackRESTMCPAndHardDeleteCanary(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	wantNames := []string{"memory_forget", "memory_read", "memory_recall", "memory_update", "memory_write"}
+	wantNames := []string{"memory_forget", "memory_grep", "memory_list", "memory_read", "memory_recall", "memory_update", "memory_write"}
 	if strings.Join(names, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("MCP tools = %v, want %v", names, wantNames)
 	}
@@ -488,6 +488,26 @@ func TestFullStackRESTMCPAndHardDeleteCanary(t *testing.T) {
 		"id":      written.Frontmatter.ID,
 		"confirm": true,
 	}))
+	listed := e2eDecodeTool[model.ListNotesResponse](t, e2eTool(t, session, "memory_list", map[string]any{
+		"glob": "semantic/*.md",
+	}))
+	if listed.Total == 0 {
+		t.Errorf("memory_list returned 0 items, want >= 1")
+	}
+	grepped := e2eDecodeTool[model.GrepResponse](t, e2eTool(t, session, "memory_grep", map[string]any{
+		"query": "mcp updated",
+	}))
+	if len(grepped.Matches) != 1 || grepped.Matches[0].RelPath != written.RelPath || grepped.Matches[0].Line != 2 {
+		t.Errorf("memory_grep = %+v, want match on line 2 of %s", grepped.Matches, written.RelPath)
+	}
+	readByPath := e2eDecodeTool[model.NoteView](t, e2eTool(t, session, "memory_read", map[string]any{
+		"path":       written.RelPath,
+		"start_line": 2,
+		"end_line":   2,
+	}))
+	if readByPath.Body != "mcp updated" || readByPath.TotalLines != 2 {
+		t.Errorf("memory_read(path, line 2) = %+v, want 'mcp updated'", readByPath)
+	}
 	if read.Body != mcpCanary+" body\nmcp updated" {
 		t.Errorf("memory_read body = %q, want updated body", read.Body)
 	}
