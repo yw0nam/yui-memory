@@ -928,3 +928,59 @@ def test_tool_schemas_describe_browse_tools():
     assert by_name["memory_update"]["parameters"]["required"] == ["id"]
     assert by_name["memory_forget"]["parameters"]["required"] == ["id"]
     provider.shutdown()
+
+
+def test_register_reads_hermes_config_without_env(memory_server, monkeypatch) -> None:
+    import sys
+    import types
+
+    monkeypatch.delenv("YUI_MEMORY_URL", raising=False)
+    monkeypatch.delenv("YUI_MEMORY_BASE_URL", raising=False)
+    monkeypatch.delenv("YUI_MEMORY_API_KEY", raising=False)
+    monkeypatch.delenv("YUI_MEMORY_TIMEOUT_MS", raising=False)
+
+    fake_cfg = {
+        "memory": {
+            "yui_memory": {
+                "base_url": memory_server.base_url,
+                "api_key": "cfg-key",
+                "timeout_ms": 650,
+            }
+        }
+    }
+
+    def fake_load_config() -> dict:
+        return fake_cfg
+
+    def fake_cfg_get(cfg, *keys, default=None):
+        if not isinstance(cfg, dict):
+            return default
+        node = cfg
+        for key in keys:
+            if not isinstance(node, dict) or key not in node:
+                return default
+            node = node[key]
+        return node
+
+    pkg = types.ModuleType("hermes_cli")
+    mod = types.ModuleType("hermes_cli.config")
+    mod.load_config = fake_load_config
+    mod.cfg_get = fake_cfg_get
+    pkg.config = mod
+    monkeypatch.setitem(sys.modules, "hermes_cli", pkg)
+    monkeypatch.setitem(sys.modules, "hermes_cli.config", mod)
+
+    registered = []
+
+    class Ctx:
+        def register_memory_provider(self, provider):
+            registered.append(provider)
+
+    provider = register(Ctx())
+    try:
+        assert registered == [provider]
+        result = json.loads(provider.handle_tool_call("memory_list", {}))
+        assert "items" in result
+        assert memory_server.requests[-1]["headers"]["x-api-key"] == "cfg-key"
+    finally:
+        provider.shutdown()

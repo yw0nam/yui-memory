@@ -245,8 +245,8 @@ class YuiMemoryProvider(_BaseProvider):
 
 def _read_hermes_config() -> dict[str, Any]:
     try:
-        from hermes_cli.config import cfg_get
-        cfg = cfg_get("memory.yui_memory")
+        from hermes_cli.config import cfg_get, load_config
+        cfg = cfg_get(load_config(), "memory", "yui_memory")
         if isinstance(cfg, dict):
             return dict(cfg)
     except Exception as exc:
