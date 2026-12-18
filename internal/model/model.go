@@ -185,13 +185,14 @@ type Watermark struct {
 }
 
 type DreamReport struct {
-	Character       string    `json:"character"`
-	DreamRelPath    string    `json:"dream_rel_path"`
-	ScannedNotes    int       `json:"scanned_notes"`
-	StaleCount      int       `json:"stale_count"`
-	DuplicateGroups int       `json:"duplicate_groups"`
-	Watermark       Watermark `json:"watermark"`
-	RanAt           time.Time `json:"ran_at"`
+	Character               string    `json:"character"`
+	DreamRelPath            string    `json:"dream_rel_path"`
+	ScannedNotes            int       `json:"scanned_notes"`
+	StaleCount              int       `json:"stale_count"`
+	DuplicateGroups         int       `json:"duplicate_groups"`
+	InvalidFrontmatterCount int       `json:"invalid_frontmatter_count,omitempty"`
+	Watermark               Watermark `json:"watermark"`
+	RanAt                   time.Time `json:"ran_at"`
 }
 
 var (

@@ -6,6 +6,7 @@ import {
   type ListNotesParams,
   type ReadRequest,
 } from "./client";
+import { formatRecall, resolveTimezone } from "./format";
 
 export {
   DEFAULT_TIMEOUT_MS,
@@ -42,11 +43,9 @@ export interface PluginConfig {
   api_key?: string;
   timeoutMs?: number;
   timeout_ms?: number;
+  timezone?: string;
+  now?: () => Date;
 }
-
-type RecallResponse = {
-  items?: Array<{ title?: unknown; body?: unknown }>;
-};
 
 const STR = { type: "string" };
 const BOOL = { type: "boolean" };
@@ -70,7 +69,11 @@ function resolveConfig(api: PluginApi, overrides?: PluginConfig) {
   const apiKey =
     merged.apiKey ?? merged.api_key ?? process.env.YUI_MEMORY_API_KEY ?? "";
   const timeoutMs = merged.timeoutMs ?? merged.timeout_ms ?? DEFAULT_TIMEOUT_MS;
-  return { baseUrl, apiKey, timeoutMs };
+  const timezone = resolveTimezone(
+    merged.timezone ?? process.env.YUI_MEMORY_TIMEZONE ?? "UTC",
+  );
+  const now = merged.now ?? (() => new Date());
+  return { baseUrl, apiKey, timeoutMs, timezone, now };
 }
 
 function addHook(api: PluginApi, event: string, handler: HookHandler): void {
@@ -83,21 +86,6 @@ function addHook(api: PluginApi, event: string, handler: HookHandler): void {
     return;
   }
   throw new Error(`plugin api cannot register hook: ${event}`);
-}
-
-function formatRecall(data: unknown): string {
-  const items = (data as RecallResponse | null)?.items;
-  if (!Array.isArray(items)) return "";
-  const parts: string[] = [];
-  for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-    const title = typeof item.title === "string" ? item.title : "";
-    const body = typeof item.body === "string" ? item.body : "";
-    if (title && body) parts.push(`## ${title}\n${body}`);
-    else if (title) parts.push(`## ${title}`);
-    else if (body) parts.push(body);
-  }
-  return parts.join("\n\n");
 }
 
 function toolParams(args: unknown[]): Record<string, unknown> {
@@ -156,7 +144,10 @@ function extractQuery(event: unknown): string {
 }
 
 export function register(api: PluginApi, overrides?: PluginConfig): void {
-  const { baseUrl, apiKey, timeoutMs } = resolveConfig(api, overrides);
+  const { baseUrl, apiKey, timeoutMs, timezone, now } = resolveConfig(
+    api,
+    overrides,
+  );
   const client = new YuiMemoryClient({ baseUrl, apiKey, timeoutMs });
   let pendingWatermark: Promise<unknown> = Promise.resolve();
 
@@ -164,7 +155,7 @@ export function register(api: PluginApi, overrides?: PluginConfig): void {
     const query = extractQuery(event);
     if (!query) return "";
     try {
-      return formatRecall(await client.recall({ query }));
+      return formatRecall(await client.recall({ query }), now(), timezone);
     } catch {
       return "";
     }

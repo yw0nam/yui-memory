@@ -24,9 +24,11 @@ type Reranker interface {
 }
 
 type Options struct {
-	Embedder     Embedder
-	Reranker     Reranker
-	RemindWindow time.Duration
+	Embedder        Embedder
+	Reranker        Reranker
+	RemindWindow    time.Duration
+	OverdueGrace    time.Duration
+	OverdueGraceSet bool
 }
 
 type Store struct {

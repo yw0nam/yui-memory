@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	_ "time/tzdata"
 
 	"github.com/yw0nam/yui-memory/internal/config"
 	"github.com/yw0nam/yui-memory/internal/dream"
@@ -66,7 +67,7 @@ func loadConfig(args []string) (*config.Config, error) {
 }
 
 func openDependencies(cfg *config.Config) (*dependencies, error) {
-	v, err := vault.NewStore(cfg.VaultRoot)
+	v, err := vault.NewStoreWithLocation(cfg.VaultRoot, cfg.DefaultLocation())
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +89,11 @@ func openDependencies(cfg *config.Config) (*dependencies, error) {
 		})
 	}
 	idx, err := index.Open(filepath.Join(cfg.DataDir, "index.db"), index.Options{
-		Embedder: embedder,
-		Reranker: reranker,
+		Embedder:        embedder,
+		Reranker:        reranker,
+		RemindWindow:    cfg.RemindWindowDuration(),
+		OverdueGrace:    cfg.OverdueGraceDuration(),
+		OverdueGraceSet: true,
 	})
 	if err != nil {
 		return nil, err

@@ -836,4 +836,62 @@ describe("openclaw plugin contract", () => {
       ),
     ).toBe(true);
   });
+
+  const goldenFixture = JSON.parse(
+    readFileSync(
+      new URL("../../testdata/recall_format_golden.json", import.meta.url),
+      "utf8",
+    ),
+  ) as {
+    cases: Array<{
+      name: string;
+      now: string;
+      timezone: string;
+      data: unknown;
+      expected: string;
+    }>;
+  };
+
+  for (const tc of goldenFixture.cases) {
+    it(`formats before_prompt_build matching shared golden vector: ${tc.name}`, async () => {
+      memoryServer.responder = () => ({ body: tc.data });
+      const { api, hooks } = makeApi({
+        baseUrl: memoryServer.baseUrl,
+        apiKey: "secret-key",
+      });
+      register(api, {
+        timezone: tc.timezone,
+        now: () => new Date(tc.now),
+      });
+      const beforePrompt = makeHook(hooks, "before_prompt_build");
+      const context = await beforePrompt({ query: "q" });
+      expect(context).toBe(tc.expected);
+    });
+  }
+
+  it("falls back to UTC when timezone is invalid", async () => {
+    memoryServer.responder = () => ({
+      body: {
+        items: [
+          {
+            title: "Note",
+            body: "Body",
+            occurred_at: "2026-12-17T12:00:00Z",
+          },
+        ],
+      },
+    });
+    const { api, hooks } = makeApi({
+      baseUrl: memoryServer.baseUrl,
+      apiKey: "secret-key",
+    });
+    register(api, {
+      timezone: "Mars/Olympus",
+      now: () => new Date("2026-12-18T12:00:00Z"),
+    });
+    const beforePrompt = makeHook(hooks, "before_prompt_build");
+    expect(await beforePrompt({ query: "q" })).toBe(
+      "## Note [2026-12-17 (1d ago)]\nBody",
+    );
+  });
 });

@@ -21,9 +21,10 @@ const (
 )
 
 type Store struct {
-	vaultRoot string
-	locksMu   sync.Mutex
-	charLocks map[string]*sync.Mutex
+	vaultRoot  string
+	defaultLoc *time.Location
+	locksMu    sync.Mutex
+	charLocks  map[string]*sync.Mutex
 }
 
 type CreateNoteRequest struct {
@@ -80,6 +81,10 @@ type pendingWrite struct {
 }
 
 func NewStore(vaultRoot string) (*Store, error) {
+	return NewStoreWithLocation(vaultRoot, time.UTC)
+}
+
+func NewStoreWithLocation(vaultRoot string, loc *time.Location) (*Store, error) {
 	if strings.TrimSpace(vaultRoot) == "" {
 		return nil, model.ErrInvalidInput
 	}
@@ -97,7 +102,17 @@ func NewStore(vaultRoot string) (*Store, error) {
 	if !info.IsDir() {
 		return nil, model.ErrInvalidInput
 	}
-	return &Store{vaultRoot: abs, charLocks: make(map[string]*sync.Mutex)}, nil
+	if loc == nil {
+		loc = time.UTC
+	}
+	return &Store{vaultRoot: abs, defaultLoc: loc, charLocks: make(map[string]*sync.Mutex)}, nil
+}
+
+func (s *Store) location() *time.Location {
+	if s != nil && s.defaultLoc != nil {
+		return s.defaultLoc
+	}
+	return time.UTC
 }
 
 func (s *Store) lockCharacter(character string) func() {
@@ -175,7 +190,7 @@ func (s *Store) CreateNote(character string, req CreateNoteRequest) (model.Note,
 	}
 	defer root.Close()
 
-	relPath, err = resolveCreateTarget(root, character, req, id, relPath)
+	relPath, err = resolveCreateTarget(root, character, req, id, relPath, s.location())
 	if err != nil {
 		return model.Note{}, err
 	}
@@ -194,7 +209,7 @@ func (s *Store) CreateNote(character string, req CreateNoteRequest) (model.Note,
 	if err := stageNoteWrites(root, relPath, rendered, superOps); err != nil {
 		return model.Note{}, err
 	}
-	return readNoteFromRoot(root, character, relPath, category)
+	return readNoteFromRoot(root, character, relPath, category, s.location())
 }
 
 func (s *Store) ReadNote(character, relPath string) (model.Note, error) {
@@ -214,7 +229,7 @@ func (s *Store) ReadNote(character, relPath string) (model.Note, error) {
 		return model.Note{}, err
 	}
 	defer root.Close()
-	return readNoteFromRoot(root, character, rel, category)
+	return readNoteFromRoot(root, character, rel, category, s.location())
 }
 
 func (s *Store) ReadNoteByID(character, id string) (model.Note, error) {
@@ -232,7 +247,7 @@ func (s *Store) ReadNoteByID(character, id string) (model.Note, error) {
 		return model.Note{}, err
 	}
 	defer root.Close()
-	return findNoteByID(root, character, id)
+	return findNoteByID(root, character, id, s.location())
 }
 
 func (s *Store) UpdateNote(character, relPath string, patch UpdateNoteRequest) (model.Note, error) {
@@ -265,7 +280,7 @@ func (s *Store) UpdateNote(character, relPath string, patch UpdateNoteRequest) (
 	if err != nil {
 		return model.Note{}, err
 	}
-	parsed, err := parseMarkdown(data)
+	parsed, err := parseMarkdownInLocation(data, s.location())
 	if err != nil {
 		return model.Note{}, err
 	}
@@ -284,7 +299,7 @@ func (s *Store) UpdateNote(character, relPath string, patch UpdateNoteRequest) (
 	if err := stageNoteWrites(root, rel, rendered, superOps); err != nil {
 		return model.Note{}, err
 	}
-	return readNoteFromRoot(root, character, rel, category)
+	return readNoteFromRoot(root, character, rel, category, s.location())
 }
 
 func (s *Store) DeleteNote(character, relPath string, hardDelete bool) (DeleteResult, error) {
@@ -314,22 +329,27 @@ func (s *Store) DeleteNote(character, relPath string, hardDelete bool) (DeleteRe
 		return DeleteResult{}, err
 	}
 	if hardDelete {
-		return hardDeleteNoteFromRoot(root, rel, data)
+		return hardDeleteNoteFromRoot(root, rel, data, s.location())
 	}
-	return softDeleteNoteFromRoot(root, rel, data)
+	return softDeleteNoteFromRoot(root, rel, data, s.location())
 }
 
 func (s *Store) ListNotes(character string) ([]model.Note, error) {
+	notes, _, err := s.ListNotesWithStats(character)
+	return notes, err
+}
+
+func (s *Store) ListNotesWithStats(character string) ([]model.Note, int, error) {
 	if err := validateCharacter(character); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	root, err := s.openCharacterRoot(character)
 	if err != nil {
 		if errors.Is(err, model.ErrNotFound) {
-			return nil, nil
+			return nil, 0, nil
 		}
-		return nil, err
+		return nil, 0, err
 	}
 	defer root.Close()
-	return listNotesFromRoot(root, character)
+	return listNotesFromRoot(root, character, s.location())
 }

@@ -10,16 +10,17 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/yw0nam/yui-memory/internal/model"
 )
 
-func readNoteFromRoot(root *os.Root, character, relPath string, category model.Category) (model.Note, error) {
+func readNoteFromRoot(root *os.Root, character, relPath string, category model.Category, loc *time.Location) (model.Note, error) {
 	data, info, err := readRawFile(root, relPath)
 	if err != nil {
 		return model.Note{}, err
 	}
-	parsed, err := parseMarkdown(data)
+	parsed, err := parseMarkdownInLocation(data, loc)
 	if err != nil {
 		return model.Note{}, err
 	}
@@ -63,24 +64,25 @@ func readRawFile(root *os.Root, relPath string) ([]byte, os.FileInfo, error) {
 	return data, info, nil
 }
 
-func listNotesFromRoot(root *os.Root, character string) ([]model.Note, error) {
+func listNotesFromRoot(root *os.Root, character string, loc *time.Location) ([]model.Note, int, error) {
 	var notes []model.Note
-	if err := walkNotes(root, character, ".", true, &notes); err != nil {
-		return nil, err
+	invalidCount := 0
+	if err := walkNotes(root, character, ".", true, loc, &notes, &invalidCount); err != nil {
+		return nil, 0, err
 	}
 	sort.Slice(notes, func(i, j int) bool {
 		return notes[i].RelPath < notes[j].RelPath
 	})
-	return notes, nil
+	return notes, invalidCount, nil
 }
 
-func walkNotes(root *os.Root, character, dir string, top bool, notes *[]model.Note) error {
+func walkNotes(root *os.Root, character, dir string, top bool, loc *time.Location, notes *[]model.Note, invalidCount *int) error {
 	entries, err := readDirEntries(root, dir, top)
 	if err != nil || entries == nil {
 		return err
 	}
 	for _, entry := range entries {
-		if err := visitWalkEntry(root, character, dir, top, entry, notes); err != nil {
+		if err := visitWalkEntry(root, character, dir, top, loc, entry, notes, invalidCount); err != nil {
 			return err
 		}
 	}
@@ -110,7 +112,7 @@ func readDirEntries(root *os.Root, dir string, top bool) ([]os.DirEntry, error) 
 	return entries, nil
 }
 
-func visitWalkEntry(root *os.Root, character, dir string, top bool, entry os.DirEntry, notes *[]model.Note) error {
+func visitWalkEntry(root *os.Root, character, dir string, top bool, loc *time.Location, entry os.DirEntry, notes *[]model.Note, invalidCount *int) error {
 	name := entry.Name()
 	if isIgnoredWalkName(name) {
 		return nil
@@ -126,7 +128,7 @@ func visitWalkEntry(root *os.Root, character, dir string, top bool, entry os.Dir
 		return nil
 	}
 	if entry.IsDir() {
-		return walkNotes(root, character, rel, false, notes)
+		return walkNotes(root, character, rel, false, loc, notes, invalidCount)
 	}
 	if entry.Type()&os.ModeType != 0 {
 		return nil
@@ -138,9 +140,15 @@ func visitWalkEntry(root *os.Root, character, dir string, top bool, entry os.Dir
 	if err != nil {
 		return nil
 	}
-	note, err := readNoteFromRoot(root, character, rel, category)
+	note, err := readNoteFromRoot(root, character, rel, category, loc)
 	if err != nil {
-		if errors.Is(err, model.ErrPathEscape) || errors.Is(err, model.ErrNotFound) || errors.Is(err, model.ErrInvalidFrontmatter) {
+		if errors.Is(err, model.ErrInvalidFrontmatter) {
+			if invalidCount != nil {
+				*invalidCount++
+			}
+			return nil
+		}
+		if errors.Is(err, model.ErrPathEscape) || errors.Is(err, model.ErrNotFound) {
 			return nil
 		}
 		return err
@@ -150,11 +158,11 @@ func visitWalkEntry(root *os.Root, character, dir string, top bool, entry os.Dir
 }
 
 func isIgnoredWalkName(name string) bool {
-	return name == ".git" || name == ".obsidian" || name == ".yui-state.json" || strings.HasPrefix(name, ".yui-tmp-")
+	return model.IsIgnoredSegment(name)
 }
 
-func findNoteByID(root *os.Root, character, id string) (model.Note, error) {
-	notes, err := listNotesFromRoot(root, character)
+func findNoteByID(root *os.Root, character, id string, loc *time.Location) (model.Note, error) {
+	notes, _, err := listNotesFromRoot(root, character, loc)
 	if err != nil {
 		return model.Note{}, err
 	}
@@ -166,9 +174,9 @@ func findNoteByID(root *os.Root, character, id string) (model.Note, error) {
 	return model.Note{}, model.ErrNotFound
 }
 
-func hardDeleteNoteFromRoot(root *os.Root, rel string, data []byte) (DeleteResult, error) {
+func hardDeleteNoteFromRoot(root *os.Root, rel string, data []byte, loc *time.Location) (DeleteResult, error) {
 	id := ""
-	if parsed, parseErr := parseMarkdown(data); parseErr == nil {
+	if parsed, parseErr := parseMarkdownInLocation(data, loc); parseErr == nil {
 		fm := parsed.frontmatter
 		applyFrontmatterDefaults(&fm, rel, parsed.body)
 		id = fm.ID

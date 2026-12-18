@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -20,20 +21,25 @@ import (
 var ErrInvalidConfig = errors.New("invalid config")
 
 const (
-	EnvAddr          = "YUI_MEMORY_ADDR"
-	EnvVaultRoot     = "YUI_MEMORY_VAULT_ROOT"
-	EnvDataDir       = "YUI_MEMORY_DATA_DIR"
-	EnvConfig        = "YUI_MEMORY_CONFIG"
-	EnvAPIKeysJSON   = "YUI_MEMORY_API_KEYS_JSON"
-	EnvEmbedBaseURL  = "YUI_MEMORY_EMBED_BASE_URL"
-	EnvEmbedAPIKey   = "YUI_MEMORY_EMBED_API_KEY"
-	EnvEmbedModel    = "YUI_MEMORY_EMBED_MODEL"
-	EnvEmbedDim      = "YUI_MEMORY_EMBED_DIM"
-	EnvRerankBaseURL = "YUI_MEMORY_RERANK_BASE_URL"
-	EnvRerankAPIKey  = "YUI_MEMORY_RERANK_API_KEY"
-	EnvRerankModel   = "YUI_MEMORY_RERANK_MODEL"
+	EnvAddr                    = "YUI_MEMORY_ADDR"
+	EnvVaultRoot               = "YUI_MEMORY_VAULT_ROOT"
+	EnvDataDir                 = "YUI_MEMORY_DATA_DIR"
+	EnvConfig                  = "YUI_MEMORY_CONFIG"
+	EnvAPIKeysJSON             = "YUI_MEMORY_API_KEYS_JSON"
+	EnvEmbedBaseURL            = "YUI_MEMORY_EMBED_BASE_URL"
+	EnvEmbedAPIKey             = "YUI_MEMORY_EMBED_API_KEY"
+	EnvEmbedModel              = "YUI_MEMORY_EMBED_MODEL"
+	EnvEmbedDim                = "YUI_MEMORY_EMBED_DIM"
+	EnvRerankBaseURL           = "YUI_MEMORY_RERANK_BASE_URL"
+	EnvRerankAPIKey            = "YUI_MEMORY_RERANK_API_KEY"
+	EnvRerankModel             = "YUI_MEMORY_RERANK_MODEL"
+	EnvRemindWindow            = "YUI_MEMORY_REMIND_WINDOW"
+	EnvProspectiveOverdueGrace = "YUI_MEMORY_PROSPECTIVE_OVERDUE_GRACE"
+	EnvDefaultTimezone         = "YUI_MEMORY_DEFAULT_TIMEZONE"
 
-	defaultAddr = ":8090"
+	defaultAddr         = ":8090"
+	defaultRemindWindow = 24 * time.Hour
+	defaultOverdueGrace = 7 * 24 * time.Hour
 )
 
 var characterSegmentRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
@@ -45,6 +51,13 @@ type Config struct {
 	APIKeys   []model.APIKeyBinding `yaml:"api_keys"`
 	Embed     EmbedConfig           `yaml:"embed"`
 	Rerank    RerankConfig          `yaml:"rerank"`
+	Recall    RecallConfig          `yaml:"recall"`
+}
+
+type RecallConfig struct {
+	RemindWindow            string `yaml:"remind_window"`
+	ProspectiveOverdueGrace string `yaml:"prospective_overdue_grace"`
+	DefaultTimezone         string `yaml:"default_timezone"`
 }
 
 type EmbedConfig struct {
@@ -95,6 +108,9 @@ func applyEnv(cfg *Config) error {
 	overrideString(&cfg.Rerank.BaseURL, EnvRerankBaseURL)
 	overrideString(&cfg.Rerank.APIKey, EnvRerankAPIKey)
 	overrideString(&cfg.Rerank.Model, EnvRerankModel)
+	overrideString(&cfg.Recall.RemindWindow, EnvRemindWindow)
+	overrideString(&cfg.Recall.ProspectiveOverdueGrace, EnvProspectiveOverdueGrace)
+	overrideString(&cfg.Recall.DefaultTimezone, EnvDefaultTimezone)
 
 	if raw := os.Getenv(EnvAPIKeysJSON); raw != "" {
 		var bindings []model.APIKeyBinding
@@ -170,5 +186,65 @@ func (c *Config) validate() error {
 	if c.Embed.Dim < 0 {
 		return fmt.Errorf("%w: embed.dim must be >= 0", ErrInvalidConfig)
 	}
+	return c.validateRecall()
+}
+
+func (c *Config) validateRecall() error {
+	if raw := strings.TrimSpace(c.Recall.RemindWindow); raw != "" {
+		d, err := parseDuration(raw)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("%w: recall.remind_window must be a positive duration", ErrInvalidConfig)
+		}
+	}
+	if raw := strings.TrimSpace(c.Recall.ProspectiveOverdueGrace); raw != "" {
+		d, err := parseDuration(raw)
+		if err != nil || d < 0 {
+			return fmt.Errorf("%w: recall.prospective_overdue_grace must be a non-negative duration", ErrInvalidConfig)
+		}
+	}
+	if tz := strings.TrimSpace(c.Recall.DefaultTimezone); tz != "" {
+		if _, err := time.LoadLocation(tz); err != nil {
+			return fmt.Errorf("%w: recall.default_timezone must be a valid IANA timezone", ErrInvalidConfig)
+		}
+	}
 	return nil
+}
+
+func parseDuration(raw string) (time.Duration, error) {
+	s := strings.TrimSpace(raw)
+	if strings.HasSuffix(s, "d") {
+		days, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
+		if err != nil || days < 0 || days > 36500 {
+			return 0, fmt.Errorf("invalid day duration %q", raw)
+		}
+		return time.Duration(days) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(s)
+}
+
+func (c Config) RemindWindowDuration() time.Duration {
+	if raw := strings.TrimSpace(c.Recall.RemindWindow); raw != "" {
+		if d, err := parseDuration(raw); err == nil && d > 0 {
+			return d
+		}
+	}
+	return defaultRemindWindow
+}
+
+func (c Config) OverdueGraceDuration() time.Duration {
+	if raw := strings.TrimSpace(c.Recall.ProspectiveOverdueGrace); raw != "" {
+		if d, err := parseDuration(raw); err == nil && d >= 0 {
+			return d
+		}
+	}
+	return defaultOverdueGrace
+}
+
+func (c Config) DefaultLocation() *time.Location {
+	if tz := strings.TrimSpace(c.Recall.DefaultTimezone); tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return loc
+		}
+	}
+	return time.UTC
 }

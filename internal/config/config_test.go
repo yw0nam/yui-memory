@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yw0nam/yui-memory/internal/model"
 )
@@ -25,6 +26,9 @@ var testEnvNames = []string{
 	"YUI_MEMORY_RERANK_BASE_URL",
 	"YUI_MEMORY_RERANK_API_KEY",
 	"YUI_MEMORY_RERANK_MODEL",
+	"YUI_MEMORY_REMIND_WINDOW",
+	"YUI_MEMORY_PROSPECTIVE_OVERDUE_GRACE",
+	"YUI_MEMORY_DEFAULT_TIMEZONE",
 }
 
 func clearEnv(t *testing.T) {
@@ -470,5 +474,134 @@ func TestConfigCharactersReturnsOwningCharactersOnly(t *testing.T) {
 	want := []string{"alice", "zeta"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("Config.Characters() = %v, want %v", got, want)
+	}
+}
+
+func TestLoadRecallConfigDefaultsAndOverrides(t *testing.T) {
+	clearEnv(t)
+	baseYAML := "vault_root: /vault\ndata_dir: /data\napi_keys:\n  - key: k\n    character: alice\n"
+
+	defCfg, err := Load(writeConfig(t, baseYAML))
+	if err != nil {
+		t.Fatalf("Load(defaults) error = %v", err)
+	}
+	if got := defCfg.RemindWindowDuration(); got != 24*time.Hour {
+		t.Errorf("default RemindWindowDuration = %v, want 24h", got)
+	}
+	if got := defCfg.OverdueGraceDuration(); got != 7*24*time.Hour {
+		t.Errorf("default OverdueGraceDuration = %v, want 168h", got)
+	}
+	if got := defCfg.DefaultLocation().String(); got != "UTC" {
+		t.Errorf("default DefaultLocation = %q, want UTC", got)
+	}
+
+	yamlCfg, err := Load(writeConfig(t, baseYAML+`
+recall:
+  remind_window: "48h"
+  prospective_overdue_grace: "3d"
+  default_timezone: "Europe/Berlin"
+`))
+	if err != nil {
+		t.Fatalf("Load(yaml recall) error = %v", err)
+	}
+	if got := yamlCfg.RemindWindowDuration(); got != 48*time.Hour {
+		t.Errorf("yaml RemindWindowDuration = %v, want 48h", got)
+	}
+	if got := yamlCfg.OverdueGraceDuration(); got != 72*time.Hour {
+		t.Errorf("yaml OverdueGraceDuration = %v, want 72h", got)
+	}
+	if got := yamlCfg.DefaultLocation().String(); got != "Europe/Berlin" {
+		t.Errorf("yaml DefaultLocation = %q, want Europe/Berlin", got)
+	}
+
+	// Explicit 0s must disable overdue grace instead of falling back to 7d.
+	t.Setenv("YUI_MEMORY_PROSPECTIVE_OVERDUE_GRACE", "0s")
+	t.Setenv("YUI_MEMORY_REMIND_WINDOW", "12h")
+	t.Setenv("YUI_MEMORY_DEFAULT_TIMEZONE", "America/New_York")
+	envCfg, err := Load(writeConfig(t, baseYAML))
+	if err != nil {
+		t.Fatalf("Load(env override) error = %v", err)
+	}
+	if got := envCfg.OverdueGraceDuration(); got != 0 {
+		t.Errorf("env OverdueGraceDuration = %v, want 0s", got)
+	}
+	if got := envCfg.RemindWindowDuration(); got != 12*time.Hour {
+		t.Errorf("env RemindWindowDuration = %v, want 12h", got)
+	}
+	if got := envCfg.DefaultLocation().String(); got != "America/New_York" {
+		t.Errorf("env DefaultLocation = %q, want America/New_York", got)
+	}
+
+	for _, tc := range []struct {
+		name string
+		yaml string
+	}{
+		{"negative grace", baseYAML + "recall:\n  prospective_overdue_grace: \"-1h\"\n"},
+		{"invalid grace", baseYAML + "recall:\n  prospective_overdue_grace: \"later\"\n"},
+		{"zero remind window", baseYAML + "recall:\n  remind_window: \"0s\"\n"},
+		{"invalid timezone", baseYAML + "recall:\n  default_timezone: \"Mars/Olympus\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearEnv(t)
+			_, err := Load(writeConfig(t, tc.yaml))
+			if !errors.Is(err, ErrInvalidConfig) {
+				t.Fatalf("Load(%s) error = %v, want ErrInvalidConfig", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestHelmConfigMapTemplateMatchesConfigLoad(t *testing.T) {
+	clearEnv(t)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "charts", "yui-memory", "templates", "configmap.yaml"))
+	if err != nil {
+		t.Fatalf("read configmap.yaml: %v", err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	var block []string
+	inBlock := false
+	for _, line := range lines {
+		if !inBlock {
+			if strings.TrimSpace(line) == "config.yaml: |" {
+				inBlock = true
+			}
+			continue
+		}
+		if len(line) > 0 && !strings.HasPrefix(line, "    ") {
+			break
+		}
+		trimmed := strings.TrimPrefix(line, "    ")
+		if strings.HasPrefix(strings.TrimSpace(trimmed), "{{-") {
+			continue
+		}
+		replaced := strings.NewReplacer(
+			`{{ .Values.config.addr | quote }}`, `":8090"`,
+			`{{ .Values.config.vaultRoot | quote }}`, `"/vault"`,
+			`{{ .Values.config.dataDir | quote }}`, `"/data"`,
+			`{{ .Values.config.embedBaseUrl | quote }}`, `"http://embed.local"`,
+			`{{ .Values.config.embedModel | quote }}`, `"embed-model"`,
+			`{{ .Values.config.embedDim }}`, `1024`,
+			`{{ .Values.config.rerankBaseUrl | quote }}`, `"http://rerank.local"`,
+			`{{ .Values.config.rerankModel | quote }}`, `"rerank-model"`,
+			`{{ .Values.config.remindWindow | quote }}`, `"24h"`,
+			`{{ .Values.config.prospectiveOverdueGrace | quote }}`, `"168h"`,
+			`{{ .Values.config.defaultTimezone | quote }}`, `"UTC"`,
+		).Replace(trimmed)
+		block = append(block, replaced)
+	}
+	if len(block) == 0 {
+		t.Fatal("config.yaml block not found in charts/yui-memory/templates/configmap.yaml")
+	}
+	t.Setenv(EnvAPIKeysJSON, `[{"key":"k","character":"alice"}]`)
+	cfgPath := writeConfig(t, strings.Join(block, "\n")+"\n")
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Helm configmap config.yaml failed config.Load: %v\ncontent:\n%s", err, strings.Join(block, "\n"))
+	}
+	if cfg.Embed.BaseURL != "http://embed.local" || cfg.Rerank.BaseURL != "http://rerank.local" {
+		t.Errorf("parsed embed=%+v rerank=%+v, want populated nested blocks", cfg.Embed, cfg.Rerank)
+	}
+	if cfg.RemindWindowDuration() != 24*time.Hour || cfg.OverdueGraceDuration() != 168*time.Hour || cfg.DefaultLocation().String() != "UTC" {
+		t.Errorf("parsed recall=%+v, want 24h / 168h / UTC", cfg.Recall)
 	}
 }

@@ -1,0 +1,47 @@
+- id: reunion-first-activity-procedural
+  skill: temporal
+  query: |
+    trigger: milestone first_activity (fired at 08:12)
+    last together: 2026-12-17 22:03 (10h ago)
+  scope: private
+  explicit: false
+  now: "2026-12-18T08:12:00+01:00"
+  expected_substrings:
+    - morning check-in
+  forbidden_substrings:
+    - unrelated trivia
+  top_k: 3
+  seed_notes:
+    - category: procedural
+      title: Morning Reunion Routine
+      body: On the first activity of the day, greet warmly with a short morning check-in and ask about sleep.
+      triggers:
+        - first_activity
+    - category: semantic
+      title: Unrelated Trivia
+      body: Unrelated trivia about deep-sea geology.
+
+- id: reunion-overdue-grace-window
+  skill: temporal
+  query: |
+    trigger: milestone first_activity (fired at 08:12)
+    last together: 2026-12-16 20:00 (36h ago)
+  scope: private
+  explicit: false
+  now: "2026-12-18T08:12:00Z"
+  expected_substrings:
+    - follow up on presentation
+  forbidden_substrings:
+    - expired month-old task
+  top_k: 4
+  seed_notes:
+    - category: prospective
+      title: Presentation Followup
+      body: Remember to follow up on presentation results.
+      due_at: "2026-12-16T08:00:00Z"
+      status: open
+    - category: prospective
+      title: Expired Month-Old Task
+      body: This is an expired month-old task that should drop past grace.
+      due_at: "2026-11-15T08:00:00Z"
+      status: open

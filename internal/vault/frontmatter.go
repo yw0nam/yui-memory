@@ -124,8 +124,8 @@ func prepareUpdatedFrontmatter(parsed *parsedMarkdown, rel string, patch UpdateN
 	return fm, body, now, nil
 }
 
-func softDeleteNoteFromRoot(root *os.Root, rel string, data []byte) (DeleteResult, error) {
-	parsed, err := parseMarkdown(data)
+func softDeleteNoteFromRoot(root *os.Root, rel string, data []byte, loc *time.Location) (DeleteResult, error) {
+	parsed, err := parseMarkdownInLocation(data, loc)
 	if err != nil {
 		return DeleteResult{}, err
 	}

@@ -9,11 +9,17 @@ data:
     addr: {{ .Values.config.addr | quote }}
     vault_root: {{ .Values.config.vaultRoot | quote }}
     data_dir: {{ .Values.config.dataDir | quote }}
-    embed_base_url: {{ .Values.config.embedBaseUrl | quote }}
-    embed_model: {{ .Values.config.embedModel | quote }}
-    embed_dim: {{ .Values.config.embedDim }}
-    rerank_base_url: {{ .Values.config.rerankBaseUrl | quote }}
-    rerank_model: {{ .Values.config.rerankModel | quote }}
+    embed:
+      base_url: {{ .Values.config.embedBaseUrl | quote }}
+      model: {{ .Values.config.embedModel | quote }}
+      dim: {{ .Values.config.embedDim }}
+    rerank:
+      base_url: {{ .Values.config.rerankBaseUrl | quote }}
+      model: {{ .Values.config.rerankModel | quote }}
+    recall:
+      remind_window: {{ .Values.config.remindWindow | quote }}
+      prospective_overdue_grace: {{ .Values.config.prospectiveOverdueGrace | quote }}
+      default_timezone: {{ .Values.config.defaultTimezone | quote }}
   YUI_MEMORY_ADDR: {{ .Values.config.addr | quote }}
   YUI_MEMORY_VAULT_ROOT: {{ .Values.config.vaultRoot | quote }}
   YUI_MEMORY_DATA_DIR: {{ .Values.config.dataDir | quote }}
@@ -32,4 +38,13 @@ data:
   {{- end }}
   {{- if .Values.config.rerankModel }}
   YUI_MEMORY_RERANK_MODEL: {{ .Values.config.rerankModel | quote }}
+  {{- end }}
+  {{- if .Values.config.remindWindow }}
+  YUI_MEMORY_REMIND_WINDOW: {{ .Values.config.remindWindow | quote }}
+  {{- end }}
+  {{- if .Values.config.prospectiveOverdueGrace }}
+  YUI_MEMORY_PROSPECTIVE_OVERDUE_GRACE: {{ .Values.config.prospectiveOverdueGrace | quote }}
+  {{- end }}
+  {{- if .Values.config.defaultTimezone }}
+  YUI_MEMORY_DEFAULT_TIMEZONE: {{ .Values.config.defaultTimezone | quote }}
   {{- end }}

@@ -97,7 +97,7 @@ func isPinnedNote(note model.Note, req model.RecallQuery, filter categoryFilter)
 		filter.allows(model.CategoryCore)
 }
 
-func (l *deterministicLists) collectEntry(entry *cachedNote, req model.RecallQuery, filter categoryFilter, queryNorm string, cutoff time.Time) {
+func (l *deterministicLists) collectEntry(entry *cachedNote, req model.RecallQuery, filter categoryFilter, queryNorm string, cutoff, overdueFloor time.Time) {
 	note := entry.note
 	if isPinnedNote(note, req, filter) {
 		pinnedNote := note
@@ -117,26 +117,61 @@ func (l *deterministicLists) collectEntry(entry *cachedNote, req model.RecallQue
 		if !filter.allows(model.CategoryProspective) || note.Frontmatter.Status != model.ProspectiveStatusOpen {
 			return
 		}
-		due := note.Frontmatter.DueAt != nil && !note.Frontmatter.DueAt.After(cutoff)
+		due := note.Frontmatter.DueAt != nil &&
+			!note.Frontmatter.DueAt.After(cutoff) &&
+			!note.Frontmatter.DueAt.Before(overdueFloor)
 		if due || triggerMatched {
 			l.prospective = append(l.prospective, detEntry{key: entry.key, item: buildRecallItem(note, "prospective", 0.9)})
 		}
 	}
 }
 
-func (s *Store) deterministicEntries(ctx context.Context, req model.RecallQuery, chars []string, filter categoryFilter, sanitized string, now time.Time, remindWindow time.Duration) ([]detEntry, error) {
-	queryNorm := normalizeMatchText(sanitized)
-	cutoff := now.Add(remindWindow)
+func sortProspectiveEntries(entries []detEntry, now time.Time) {
+	sort.Slice(entries, func(i, j int) bool {
+		di, dj := entries[i].item.DueAt, entries[j].item.DueAt
+		switch {
+		case di != nil && dj != nil:
+			distI := absDuration(di.Sub(now))
+			distJ := absDuration(dj.Sub(now))
+			if distI != distJ {
+				return distI < distJ
+			}
+			if !di.Equal(*dj) {
+				return di.After(*dj)
+			}
+			return entries[i].item.ID < entries[j].item.ID
+		case di != nil && dj == nil:
+			return true
+		case di == nil && dj != nil:
+			return false
+		default:
+			return entries[i].item.ID < entries[j].item.ID
+		}
+	})
+}
+
+func absDuration(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
+func (s *Store) deterministicEntries(ctx context.Context, req model.RecallQuery, settings recallWindow) ([]detEntry, error) {
+	queryNorm := normalizeMatchText(settings.sanitized)
+	cutoff := settings.now.Add(settings.remindWindow)
+	overdueFloor := settings.now.Add(-settings.overdueGrace)
 	var lists deterministicLists
-	for _, character := range chars {
+	for _, character := range settings.chars {
 		cache, err := s.charCacheFor(ctx, character)
 		if err != nil {
 			return nil, err
 		}
 		for idx := range cache.entries {
-			lists.collectEntry(&cache.entries[idx], req, filter, queryNorm, cutoff)
+			lists.collectEntry(&cache.entries[idx], req, settings.filter, queryNorm, cutoff, overdueFloor)
 		}
 	}
+	sortProspectiveEntries(lists.prospective, settings.now)
 	entries := make([]detEntry, 0, len(lists.pinned)+len(lists.triggered)+len(lists.prospective))
 	entries = append(entries, lists.pinned...)
 	entries = append(entries, lists.triggered...)
@@ -149,6 +184,7 @@ type recallWindow struct {
 	now          time.Time
 	maxTokens    int
 	remindWindow time.Duration
+	overdueGrace time.Duration
 	filter       categoryFilter
 	chars        []string
 }
@@ -166,11 +202,19 @@ func newRecallWindow(req model.RecallQuery, opts Options) recallWindow {
 	if remindWindow <= 0 {
 		remindWindow = defaultRemindWin
 	}
+	overdueGrace := opts.OverdueGrace
+	if !opts.OverdueGraceSet && overdueGrace <= 0 {
+		overdueGrace = defaultOverdueGrace
+	}
+	if overdueGrace < 0 {
+		overdueGrace = 0
+	}
 	return recallWindow{
 		sanitized:    sanitize.CleanQuery(req.Query),
 		now:          now,
 		maxTokens:    maxTokens,
 		remindWindow: remindWindow,
+		overdueGrace: overdueGrace,
 		filter:       newCategoryFilter(req.Categories),
 		chars:        policy.AllowedReadCharacters(req.Principal, req.IncludeCrossRead),
 	}
@@ -180,7 +224,7 @@ func (s *Store) loadDeterministicEntries(ctx context.Context, req model.RecallQu
 	if len(settings.chars) == 0 {
 		return nil, nil
 	}
-	return s.deterministicEntries(ctx, req, settings.chars, settings.filter, settings.sanitized, settings.now, settings.remindWindow)
+	return s.deterministicEntries(ctx, req, settings)
 }
 
 func (s *Store) addLexicalSeeds(ctx context.Context, scores map[noteKey]float64, settings recallWindow, ftsTerms, shortTerms []string) error {

@@ -4,10 +4,11 @@ import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
-from typing import Any
+from datetime import datetime, timezone as dt_timezone
+from typing import Any, Callable
 
 from .client import DEFAULT_TIMEOUT_MS, YuiMemoryClient, YuiMemoryError
+from .formatting import format_recall_items, resolve_timezone
 from .schemas import TOOL_SCHEMAS
 
 try:
@@ -54,6 +55,8 @@ class YuiMemoryProvider(_BaseProvider):
         api_key: str | None = None,
         timeout_ms: int | None = None,
         system_prompt: str = "",
+        timezone: str | None = None,
+        clock: Callable[[], datetime] | None = None,
     ):
         resolved_url = base_url or os.environ.get("YUI_MEMORY_URL") or os.environ.get("YUI_MEMORY_BASE_URL")
         if not resolved_url:
@@ -61,11 +64,14 @@ class YuiMemoryProvider(_BaseProvider):
         resolved_key = api_key if api_key is not None else os.environ.get("YUI_MEMORY_API_KEY", "")
         if timeout_ms is None:
             timeout_ms = int(os.environ.get("YUI_MEMORY_TIMEOUT_MS", str(DEFAULT_TIMEOUT_MS)))
+        resolved_tz = timezone if timezone is not None else os.environ.get("YUI_MEMORY_TIMEZONE", "UTC")
         self._client = YuiMemoryClient(resolved_url, resolved_key, timeout_ms)
         self._system_prompt = system_prompt or os.environ.get("YUI_MEMORY_SYSTEM_PROMPT", "")
+        self._tz = resolve_timezone(resolved_tz)
+        self._clock = clock or (lambda: datetime.now(dt_timezone.utc))
         self._lock = threading.Lock()
         self._queued_query: str | None = None
-        self._queued_text: str | None = None
+        self._queued_data: dict[str, Any] | None = None
         self._cache_generation = 0
         self._executor: ThreadPoolExecutor | None = ThreadPoolExecutor(max_workers=1)
         self._closed = False
@@ -81,29 +87,17 @@ class YuiMemoryProvider(_BaseProvider):
     def system_prompt_block(self) -> str:
         return self._system_prompt
 
-    @staticmethod
-    def _format_recall(data: dict[str, Any]) -> str:
-        parts = []
-        for item in data.get("items") or []:
-            if not isinstance(item, dict):
-                continue
-            title, body = str(item.get("title") or ""), str(item.get("body") or "")
-            if title and body:
-                parts.append(f"## {title}\n{body}")
-            elif title:
-                parts.append(f"## {title}")
-            elif body:
-                parts.append(body)
-        return "\n\n".join(parts)
+    def _format_recall(self, data: dict[str, Any]) -> str:
+        return format_recall_items(data, now=self._clock(), tz=self._tz)
 
-    def _recall(self, query: str) -> tuple[str, dict[str, Any] | None, str | None]:
+    def _recall(self, query: str) -> tuple[dict[str, Any] | None, str | None]:
         try:
             data = self._client.recall({"query": query})
         except YuiMemoryError as exc:
-            return "", None, exc.code
+            return None, exc.code
         except Exception:
-            return "", None, "internal_error"
-        return self._format_recall(data), data if isinstance(data, dict) else {}, None
+            return None, "internal_error"
+        return data if isinstance(data, dict) else {}, None
 
     def _record_recall(self, data: dict[str, Any]) -> None:
         items = data.get("items") if isinstance(data.get("items"), list) else []
@@ -121,25 +115,27 @@ class YuiMemoryProvider(_BaseProvider):
 
     def prefetch(self, query: str, **kwargs: Any) -> str:
         with self._lock:
-            if self._queued_query == query and self._queued_text is not None:
-                text = self._queued_text
+            if self._queued_query == query and self._queued_data is not None:
+                cached = self._queued_data
                 self._queued_query = None
-                self._queued_text = None
-                return text
-        text, data, error = self._recall(query)
+                self._queued_data = None
+                return self._format_recall(cached)
+        data, error = self._recall(query)
         with self._lock:
             if error is None and data is not None:
                 self._record_recall(data)
             else:
                 self._record_error(error or "internal_error")
-        return text
+        if error is not None or data is None:
+            return ""
+        return self._format_recall(data)
 
     def _queue_worker(self, query: str, generation: int) -> None:
-        text, data, error = self._recall(query)
+        data, error = self._recall(query)
         with self._lock:
             if error is None and data is not None:
                 if generation == self._cache_generation:
-                    self._queued_query, self._queued_text = query, text
+                    self._queued_query, self._queued_data = query, data
                 self._record_recall(data)
             else:
                 self._record_error(error or "internal_error")
@@ -172,7 +168,7 @@ class YuiMemoryProvider(_BaseProvider):
             if self._closed or self._executor is None:
                 return None
             payload = {
-                "cursor": str(cursor) if cursor is not None else datetime.now(timezone.utc).isoformat(),
+                "cursor": str(cursor) if cursor is not None else datetime.now(dt_timezone.utc).isoformat(),
                 "last_turn_id": last_turn_id if last_turn_id is not None else (turn_id or ""),
             }
             self._executor.submit(self._send_watermark, payload)
@@ -222,7 +218,7 @@ class YuiMemoryProvider(_BaseProvider):
         with self._lock:
             self._cache_generation += 1
             self._queued_query = None
-            self._queued_text = None
+            self._queued_data = None
             if reset:
                 self._status = dict(_EMPTY_STATUS)
 
@@ -235,7 +231,7 @@ class YuiMemoryProvider(_BaseProvider):
             self._closed = True
             self._cache_generation += 1
             self._queued_query = None
-            self._queued_text = None
+            self._queued_data = None
             executor = self._executor
             self._executor = None
         if executor is not None:
@@ -266,6 +262,7 @@ def register(ctx: Any) -> YuiMemoryProvider:
         api_key=api_key,
         timeout_ms=config.get("timeout_ms") or config.get("timeoutMs"),
         system_prompt=config.get("system_prompt") or config.get("systemPrompt") or "",
+        timezone=config.get("timezone"),
     )
     register_fn = getattr(ctx, "register_memory_provider", None) or getattr(ctx, "register_provider", None)
     if register_fn is None:

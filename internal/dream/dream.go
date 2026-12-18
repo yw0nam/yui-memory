@@ -32,7 +32,7 @@ func (r *Runner) Run(_ context.Context, character string) (model.DreamReport, er
 	}
 	at := now().UTC()
 
-	notes, err := r.vault.ListNotes(character)
+	notes, invalidCount, err := r.vault.ListNotesWithStats(character)
 	if err != nil {
 		return model.DreamReport{}, err
 	}
@@ -42,7 +42,7 @@ func (r *Runner) Run(_ context.Context, character string) (model.DreamReport, er
 	relPath := "dreams/" + date + ".md"
 	title := "Dream " + date
 	cursor := at.Format(time.RFC3339)
-	body := renderSummary(character, at, scanned, stale, duplicateGroups, cursor)
+	body := renderSummary(character, at, scanned, stale, duplicateGroups, invalidCount, cursor)
 
 	if _, err := r.vault.ReadNote(character, relPath); err == nil {
 		if _, err := r.vault.UpdateNote(character, relPath, vault.UpdateNoteRequest{
@@ -75,13 +75,14 @@ func (r *Runner) Run(_ context.Context, character string) (model.DreamReport, er
 		return model.DreamReport{}, err
 	}
 	return model.DreamReport{
-		Character:       character,
-		DreamRelPath:    relPath,
-		ScannedNotes:    scanned,
-		StaleCount:      stale,
-		DuplicateGroups: duplicateGroups,
-		Watermark:       saved,
-		RanAt:           at,
+		Character:               character,
+		DreamRelPath:            relPath,
+		ScannedNotes:            scanned,
+		StaleCount:              stale,
+		DuplicateGroups:         duplicateGroups,
+		InvalidFrontmatterCount: invalidCount,
+		Watermark:               saved,
+		RanAt:                   at,
 	}, nil
 }
 
@@ -163,7 +164,7 @@ func normalizeKey(value string) string {
 	return strings.ToLower(strings.Join(strings.Fields(value), " "))
 }
 
-func renderSummary(character string, at time.Time, scanned, stale, duplicates int, cursor string) string {
+func renderSummary(character string, at time.Time, scanned, stale, duplicates, invalidFrontmatter int, cursor string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Dream %s\n\n", at.Format("2006-01-02"))
 	fmt.Fprintf(&b, "- Character: %s\n", character)
@@ -171,6 +172,9 @@ func renderSummary(character string, at time.Time, scanned, stale, duplicates in
 	fmt.Fprintf(&b, "- Scanned notes: %d\n", scanned)
 	fmt.Fprintf(&b, "- Stale notes: %d\n", stale)
 	fmt.Fprintf(&b, "- Duplicate groups: %d\n", duplicates)
+	if invalidFrontmatter > 0 {
+		fmt.Fprintf(&b, "- Invalid frontmatter: %d\n", invalidFrontmatter)
+	}
 	fmt.Fprintf(&b, "- Watermark: %s\n", cursor)
 	return b.String()
 }

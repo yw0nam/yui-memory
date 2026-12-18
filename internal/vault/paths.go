@@ -110,10 +110,8 @@ func normalizeNoteRelPath(relPath string) (string, error) {
 }
 
 func validateWritableRelPath(relPath string) error {
-	for _, segment := range strings.Split(relPath, "/") {
-		if segment == ".git" || segment == ".obsidian" || strings.HasPrefix(segment, ".yui-tmp-") {
-			return model.ErrInvalidInput
-		}
+	if model.IsIgnoredRelPath(relPath) {
+		return model.ErrInvalidInput
 	}
 	return nil
 }
@@ -209,9 +207,9 @@ func resolveDefaultCreateRelPath(req CreateNoteRequest, id string, now time.Time
 	return rel, req.Category, nil
 }
 
-func resolveCreateTarget(root *os.Root, character string, req CreateNoteRequest, id, relPath string) (string, error) {
+func resolveCreateTarget(root *os.Root, character string, req CreateNoteRequest, id, relPath string, loc *time.Location) (string, error) {
 	if req.ID != "" {
-		if _, err := findNoteByID(root, character, req.ID); err == nil {
+		if _, err := findNoteByID(root, character, req.ID, loc); err == nil {
 			return "", model.ErrConflict
 		} else if !errors.Is(err, model.ErrNotFound) {
 			return "", err
@@ -272,7 +270,7 @@ func (s *Store) prepareSupersedeWrites(root *os.Root, character string, ids []st
 		if strings.TrimSpace(id) == "" {
 			return nil, model.ErrInvalidInput
 		}
-		target, err := findNoteByID(root, character, id)
+		target, err := findNoteByID(root, character, id, s.location())
 		if err != nil {
 			return nil, err
 		}
@@ -286,7 +284,7 @@ func (s *Store) prepareSupersedeWrites(root *os.Root, character string, ids []st
 			continue
 		}
 		seen[target.RelPath] = true
-		op, err := supersedeWrite(root, target, now)
+		op, err := supersedeWrite(root, target, now, s.location())
 		if err != nil {
 			return nil, err
 		}
@@ -295,12 +293,12 @@ func (s *Store) prepareSupersedeWrites(root *os.Root, character string, ids []st
 	return ops, nil
 }
 
-func supersedeWrite(root *os.Root, target model.Note, now time.Time) (pendingWrite, error) {
+func supersedeWrite(root *os.Root, target model.Note, now time.Time, loc *time.Location) (pendingWrite, error) {
 	data, _, err := readRawFile(root, target.RelPath)
 	if err != nil {
 		return pendingWrite{}, err
 	}
-	parsed, err := parseMarkdown(data)
+	parsed, err := parseMarkdownInLocation(data, loc)
 	if err != nil {
 		return pendingWrite{}, err
 	}

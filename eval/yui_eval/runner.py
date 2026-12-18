@@ -67,6 +67,9 @@ def load_probes(path: str | Path) -> list[dict[str, Any]]:
             )
         if not isinstance(entry["explicit"], bool):
             raise ValueError(f"probe {probe_id} explicit must be a boolean")
+        now_value = entry.get("now")
+        if now_value is not None and (not isinstance(now_value, str) or not now_value.strip()):
+            raise ValueError(f"probe {probe_id} now must be a non-empty ISO string")
         top_k = entry["top_k"]
         if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k <= 0:
             raise ValueError(f"probe {probe_id} top_k must be a positive integer")
@@ -162,12 +165,17 @@ class EvalClient:
     def seed_note(self, note: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", "/v1/notes", note)
 
-    def recall(self, query: str, scope: str, explicit: bool) -> dict[str, Any]:
-        return self._request(
-            "POST",
-            "/v1/recall",
-            {"query": query, "scope": scope, "explicit": explicit},
-        )
+    def recall(
+        self, query: str, scope: str, explicit: bool, now: str | None = None
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "query": query,
+            "scope": scope,
+            "explicit": explicit,
+        }
+        if now:
+            payload["now"] = now
+        return self._request("POST", "/v1/recall", payload)
 
     def delete_note(self, note_id: str) -> dict[str, Any]:
         quoted = urllib.parse.quote(str(note_id), safe="")
@@ -209,7 +217,10 @@ def run_suite(
                     refs[ref] = str(created["id"])
             started = time.perf_counter()
             response = client.recall(
-                probe["query"], probe["scope"], probe["explicit"]
+                probe["query"],
+                probe["scope"],
+                probe["explicit"],
+                now=probe.get("now"),
             )
             latency_ms = (time.perf_counter() - started) * 1000.0
             items = response.get("items") or []

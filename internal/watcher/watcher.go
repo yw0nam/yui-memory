@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+
+	"github.com/yw0nam/yui-memory/internal/model"
 )
 
 const defaultDebounce = 250 * time.Millisecond
@@ -239,14 +241,5 @@ func (w *Watcher) relativePath(path string) (string, bool) {
 }
 
 func (w *Watcher) ignored(rel string) bool {
-	rel = filepath.ToSlash(rel)
-	for _, segment := range strings.Split(rel, "/") {
-		if segment == ".git" || segment == ".obsidian" {
-			return true
-		}
-		if strings.HasPrefix(segment, ".yui-tmp-") || segment == ".yui-state.json" {
-			return true
-		}
-	}
-	return false
+	return model.IsIgnoredRelPath(filepath.ToSlash(rel))
 }

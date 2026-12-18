@@ -90,8 +90,15 @@ func TestWatcherIgnoresDotPathsAndWatchesNewSubdirs(t *testing.T) {
 	for _, path := range []string{
 		filepath.Join(root, ".git", "config"),
 		filepath.Join(root, ".obsidian", "workspace.json"),
+		filepath.Join(root, ".stfolder", "marker"),
+		filepath.Join(root, ".stversions", "old.md"),
+		filepath.Join(root, ".stignore"),
+		filepath.Join(charDir, ".DS_Store"),
 		filepath.Join(charDir, ".yui-state.json"),
 		filepath.Join(charDir, ".yui-tmp-123"),
+		filepath.Join(charDir, "semantic", ".syncthing.note.md.tmp"),
+		filepath.Join(charDir, "semantic", "~syncthing~note.md.tmp"),
+		filepath.Join(charDir, "semantic", "note.sync-conflict-20261218-120000-DEV.md"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)

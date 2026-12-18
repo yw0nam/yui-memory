@@ -627,3 +627,19 @@ def test_cli_exits_2_on_transport_error(tmp_path):
     )
     assert result.returncode == 2
     assert "/v1/recall" in result.stderr
+
+
+def test_runner_passes_optional_now_and_loads_reunion_fixtures(fake_server):
+    seen_payloads = []
+
+    def responder(payload):
+        seen_payloads.append(payload)
+        return [_item("morning check-in"), _item("follow up on presentation")]
+
+    _, base_url = fake_server(responder)
+    probes = runner.load_probes(EVAL_DIR / "fixtures" / "reunion_probes.yaml")
+    assert len(probes) == 2
+    summary = runner.run_suite(probes, base_url, "test-key")
+    assert summary["pass_lines"]["passed"] is True
+    assert seen_payloads[0].get("now") == "2026-12-18T08:12:00+01:00"
+    assert seen_payloads[1].get("now") == "2026-12-18T08:12:00Z"

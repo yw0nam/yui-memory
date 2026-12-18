@@ -984,3 +984,121 @@ def test_register_reads_hermes_config_without_env(memory_server, monkeypatch) ->
         assert memory_server.requests[-1]["headers"]["x-api-key"] == "cfg-key"
     finally:
         provider.shutdown()
+
+
+def _load_golden_format_cases() -> list[dict]:
+    from pathlib import Path
+
+    golden_path = (
+        Path(__file__).resolve().parents[2]
+        / "testdata"
+        / "recall_format_golden.json"
+    )
+    return json.loads(golden_path.read_text(encoding="utf-8"))["cases"]
+
+
+@pytest.mark.parametrize(
+    "case", _load_golden_format_cases(), ids=lambda c: c["name"]
+)
+def test_prefetch_matches_shared_golden_time_vectors(memory_server, case) -> None:
+    from datetime import datetime
+
+    fixed_now = datetime.fromisoformat(case["now"].replace("Z", "+00:00"))
+    memory_server.set_responder(lambda record: {"body": case["data"]})
+    provider = YuiMemoryProvider(
+        base_url=memory_server.base_url,
+        api_key="secret-key",
+        timezone=case["timezone"],
+        clock=lambda: fixed_now,
+    )
+    provider.initialize("session-golden")
+    try:
+        assert provider.prefetch("q") == case["expected"]
+    finally:
+        provider.shutdown()
+
+
+def test_queue_prefetch_caches_structured_data_and_formats_at_consume_time(
+    memory_server,
+) -> None:
+    import time
+    from datetime import datetime, timezone
+
+    current_time = [datetime(2026, 12, 18, 12, 0, 0, tzinfo=timezone.utc)]
+    memory_server.set_responder(
+        lambda record: {
+            "body": {
+                "items": [
+                    {
+                        "title": "Team Sync",
+                        "body": "Review milestones.",
+                        "occurred_at": "2026-12-18T10:00:00Z",
+                        "due_at": "2026-12-18T15:00:00Z",
+                        "status": "open",
+                    }
+                ],
+                "total_tokens": 18,
+                "degraded": False,
+                "latency_ms": 5,
+            }
+        }
+    )
+    provider = YuiMemoryProvider(
+        base_url=memory_server.base_url,
+        api_key="secret-key",
+        timezone="UTC",
+        clock=lambda: current_time[0],
+    )
+    provider.initialize("session-cache")
+    try:
+        provider.queue_prefetch("team sync")
+        deadline = time.monotonic() + 2.0
+        while not memory_server.requests and time.monotonic() < deadline:
+            time.sleep(0.01)
+        # Allow background worker to store the structured payload.
+        time.sleep(0.05)
+
+        # Advance wall clock by 2 hours before consuming the prefetched result.
+        current_time[0] = datetime(2026, 12, 18, 14, 0, 0, tzinfo=timezone.utc)
+        rendered = provider.prefetch("team sync")
+
+        assert len(memory_server.requests) == 1
+        assert (
+            rendered
+            == "## Team Sync [2026-12-18 (4h ago); due 2026-12-18 (in 1h)]\nReview milestones."
+        )
+        status = provider.recall_status()
+        assert status["ok"] is True
+        assert status["items"] == 1
+    finally:
+        provider.shutdown()
+
+
+def test_invalid_timezone_falls_back_to_utc(memory_server) -> None:
+    from datetime import datetime, timezone
+
+    fixed_now = datetime(2026, 12, 18, 12, 0, 0, tzinfo=timezone.utc)
+    memory_server.set_responder(
+        lambda record: {
+            "body": {
+                "items": [
+                    {
+                        "title": "Note",
+                        "body": "Body",
+                        "occurred_at": "2026-12-17T12:00:00Z",
+                    }
+                ]
+            }
+        }
+    )
+    provider = YuiMemoryProvider(
+        base_url=memory_server.base_url,
+        api_key="secret-key",
+        timezone="Mars/Olympus",
+        clock=lambda: fixed_now,
+    )
+    provider.initialize("session-tz")
+    try:
+        assert provider.prefetch("q") == "## Note [2026-12-17 (1d ago)]\nBody"
+    finally:
+        provider.shutdown()

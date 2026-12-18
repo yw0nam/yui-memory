@@ -23,6 +23,7 @@ const (
 	defaultMaxTokens     = 1200
 	pinnedTokenCap       = 400
 	defaultRemindWin     = 24 * time.Hour
+	defaultOverdueGrace  = 7 * 24 * time.Hour
 	rrfK                 = 60
 	graphSeedLimit       = 10
 	rerankLimit          = 25

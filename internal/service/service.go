@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 
 	"github.com/yw0nam/yui-memory/internal/index"
@@ -135,12 +136,70 @@ func (s *Service) RebuildCharacter(ctx context.Context, character string) (Rebui
 	if err != nil {
 		return RebuildResult{}, err
 	}
+	notes = s.dedupeNotesByID(ctx, character, notes)
 	if s.index != nil {
 		if err := s.index.Rebuild(ctx, character, notes); err != nil {
 			return RebuildResult{}, err
 		}
 	}
 	return RebuildResult{Character: character, RebuiltNotes: len(notes)}, nil
+}
+
+func (s *Service) dedupeNotesByID(ctx context.Context, character string, notes []model.Note) []model.Note {
+	chosenIdx := make(map[string]int, len(notes))
+	out := make([]model.Note, 0, len(notes))
+	for _, note := range notes {
+		id := note.Frontmatter.ID
+		if id == "" {
+			out = append(out, note)
+			continue
+		}
+		prevIdx, dup := chosenIdx[id]
+		if !dup {
+			chosenIdx[id] = len(out)
+			out = append(out, note)
+			continue
+		}
+		existing := out[prevIdx]
+		if s.preferDuplicateNote(ctx, character, existing, note) {
+			slog.Warn("replacing duplicate note id during rebuild",
+				"character", character,
+				"id", id,
+				"replaced_path", existing.RelPath,
+				"kept_path", note.RelPath,
+			)
+			out[prevIdx] = note
+		} else {
+			slog.Warn("skipping duplicate note id during rebuild",
+				"character", character,
+				"id", id,
+				"existing_path", existing.RelPath,
+				"duplicate_path", note.RelPath,
+			)
+		}
+	}
+	return out
+}
+
+func (s *Service) preferDuplicateNote(ctx context.Context, character string, current, candidate model.Note) bool {
+	if s.index != nil {
+		if indexedPath, err := s.index.ResolvePathByID(ctx, character, current.Frontmatter.ID); err == nil && indexedPath != "" {
+			if candidate.RelPath == indexedPath && current.RelPath != indexedPath {
+				return true
+			}
+			if current.RelPath == indexedPath && candidate.RelPath != indexedPath {
+				return false
+			}
+		}
+	}
+	if !current.Frontmatter.CreatedAt.IsZero() && !candidate.Frontmatter.CreatedAt.IsZero() &&
+		!current.Frontmatter.CreatedAt.Equal(candidate.Frontmatter.CreatedAt) {
+		return candidate.Frontmatter.CreatedAt.Before(current.Frontmatter.CreatedAt)
+	}
+	if len(candidate.RelPath) != len(current.RelPath) {
+		return len(candidate.RelPath) < len(current.RelPath)
+	}
+	return candidate.RelPath < current.RelPath
 }
 
 func (s *Service) RebuildAll(ctx context.Context, characters []string) ([]RebuildResult, error) {

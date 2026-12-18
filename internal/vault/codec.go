@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
@@ -46,7 +47,7 @@ func normalizeText(s string) string {
 	return norm.NFKC.String(s)
 }
 
-func parseMarkdown(data []byte) (parsedMarkdown, error) {
+func parseMarkdownInLocation(data []byte, loc *time.Location) (parsedMarkdown, error) {
 	content := strings.TrimPrefix(string(data), "\uFEFF")
 	if !strings.HasPrefix(content, "---\n") && !strings.HasPrefix(content, "---\r\n") {
 		return parsedMarkdown{body: content}, nil
@@ -71,7 +72,7 @@ func parseMarkdown(data []byte) (parsedMarkdown, error) {
 			if strings.TrimSpace(yamlText) == "" {
 				return parsedMarkdown{body: body}, nil
 			}
-			return parseFrontmatter(content, yamlText, body)
+			return parseFrontmatter(content, yamlText, body, loc)
 		}
 		if nl < 0 {
 			break
@@ -81,7 +82,7 @@ func parseMarkdown(data []byte) (parsedMarkdown, error) {
 	return parsedMarkdown{body: content}, nil
 }
 
-func parseFrontmatter(fullContent, yamlText, body string) (parsedMarkdown, error) {
+func parseFrontmatter(fullContent, yamlText, body string, loc *time.Location) (parsedMarkdown, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(yamlText), &doc); err != nil {
 		return parsedMarkdown{}, model.ErrInvalidFrontmatter
@@ -105,6 +106,7 @@ func parseFrontmatter(fullContent, yamlText, body string) (parsedMarkdown, error
 	if tagsNode != nil {
 		decodeMapping = mappingWithoutKey(mapping, "tags")
 	}
+	decodeMapping = normalizeLocalTimeFields(decodeMapping, loc)
 	if err := decodeMapping.Decode(&fm); err != nil {
 		return parsedMarkdown{}, model.ErrInvalidFrontmatter
 	}

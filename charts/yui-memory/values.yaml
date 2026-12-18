@@ -24,6 +24,9 @@ config:
   embedDim: 0
   rerankBaseUrl: ""
   rerankModel: ""
+  remindWindow: "24h"
+  prospectiveOverdueGrace: "168h"
+  defaultTimezone: "UTC"
 
 secret:
   create: true

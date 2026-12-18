@@ -1,0 +1,185 @@
+{
+  "cases": [
+    {
+      "name": "plain_note_without_timestamps_unchanged",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Coffee Preference",
+            "body": "Prefers pour-over light roast."
+          }
+        ]
+      },
+      "expected": "## Coffee Preference\nPrefers pour-over light roast."
+    },
+    {
+      "name": "occurred_at_just_now_min_hour_day",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Just Happened",
+            "body": "A",
+            "occurred_at": "2026-12-18T11:59:30.5Z"
+          },
+          {
+            "title": "Minutes Ago",
+            "body": "B",
+            "occurred_at": "2026-12-18T11:15:00Z"
+          },
+          {
+            "title": "Hours Ago",
+            "body": "C",
+            "occurred_at": "2026-12-18T09:00:00Z"
+          },
+          {
+            "title": "Days Ago",
+            "body": "D",
+            "occurred_at": "2026-12-10T12:00:00Z"
+          }
+        ]
+      },
+      "expected": "## Just Happened [2026-12-18 (just now)]\nA\n\n## Minutes Ago [2026-12-18 (45min ago)]\nB\n\n## Hours Ago [2026-12-18 (3h ago)]\nC\n\n## Days Ago [2026-12-10 (8d ago)]\nD"
+    },
+    {
+      "name": "occurred_at_future_clock_skew_omits_negative_ago",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Skewed Note",
+            "body": "Recorded with slight clock skew.",
+            "occurred_at": "2026-12-18T12:05:00Z"
+          }
+        ]
+      },
+      "expected": "## Skewed Note [2026-12-18]\nRecorded with slight clock skew."
+    },
+    {
+      "name": "due_at_future_now_and_overdue",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Due Soon Min",
+            "body": "M",
+            "due_at": "2026-12-18T12:25:00Z",
+            "status": "open"
+          },
+          {
+            "title": "Due Soon Hour",
+            "body": "H",
+            "due_at": "2026-12-18T15:30:00Z",
+            "status": "open"
+          },
+          {
+            "title": "Due Soon Day",
+            "body": "D",
+            "due_at": "2026-12-20T12:00:00Z",
+            "status": "open"
+          },
+          {
+            "title": "Due Now",
+            "body": "N",
+            "due_at": "2026-12-18T11:59:40Z",
+            "status": "open"
+          },
+          {
+            "title": "Overdue Hours",
+            "body": "OH",
+            "due_at": "2026-12-18T09:00:00Z",
+            "status": "open"
+          },
+          {
+            "title": "Overdue Days",
+            "body": "OD",
+            "due_at": "2026-12-15T12:00:00Z",
+            "status": "open"
+          }
+        ]
+      },
+      "expected": "## Due Soon Min [due 2026-12-18 (in 25min)]\nM\n\n## Due Soon Hour [due 2026-12-18 (in 3h)]\nH\n\n## Due Soon Day [due 2026-12-20 (in 2d)]\nD\n\n## Due Now [due 2026-12-18 (due now)]\nN\n\n## Overdue Hours [**overdue 3h** (due 2026-12-18)]\nOH\n\n## Overdue Days [**overdue 3d** (due 2026-12-15)]\nOD"
+    },
+    {
+      "name": "completed_and_cancelled_not_marked_overdue",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Done Task",
+            "body": "Finished.",
+            "due_at": "2026-12-15T12:00:00Z",
+            "status": "completed"
+          },
+          {
+            "title": "Dropped Task",
+            "body": "No longer needed.",
+            "due_at": "2026-12-14T12:00:00Z",
+            "status": "cancelled"
+          }
+        ]
+      },
+      "expected": "## Done Task [completed, 2026-12-15]\nFinished.\n\n## Dropped Task [cancelled, 2026-12-14]\nNo longer needed."
+    },
+    {
+      "name": "timezone_shifts_calendar_date",
+      "now": "2026-12-19T00:00:00Z",
+      "timezone": "Europe/Berlin",
+      "data": {
+        "items": [
+          {
+            "title": "Late Night Note",
+            "body": "Written past midnight local time.",
+            "occurred_at": "2026-12-18T23:30:00Z"
+          }
+        ]
+      },
+      "expected": "## Late Night Note [2026-12-19 (30min ago)]\nWritten past midnight local time."
+    },
+    {
+      "name": "invalid_dates_and_redacted_empty_body_safe",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Bad Date",
+            "body": "Still renders cleanly.",
+            "occurred_at": "not-a-timestamp",
+            "due_at": "2026-12-18T10:00:00"
+          },
+          {
+            "title": "Private Note",
+            "body": "",
+            "redacted": true,
+            "occurred_at": "2026-12-17T12:00:00Z"
+          }
+        ]
+      },
+      "expected": "## Bad Date\nStill renders cleanly.\n\n## Private Note [2026-12-17 (1d ago)]"
+    },
+    {
+      "name": "both_occurred_and_due_combined",
+      "now": "2026-12-18T12:00:00Z",
+      "timezone": "UTC",
+      "data": {
+        "items": [
+          {
+            "title": "Project Milestone",
+            "body": "Ship beta build.",
+            "occurred_at": "2026-12-10T12:00:00Z",
+            "due_at": "2026-12-19T12:00:00Z",
+            "status": "open"
+          }
+        ]
+      },
+      "expected": "## Project Milestone [2026-12-10 (8d ago); due 2026-12-19 (in 1d)]\nShip beta build."
+    }
+  ]
+}

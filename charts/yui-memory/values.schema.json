@@ -86,7 +86,10 @@
         "embedModel",
         "embedDim",
         "rerankBaseUrl",
-        "rerankModel"
+        "rerankModel",
+        "remindWindow",
+        "prospectiveOverdueGrace",
+        "defaultTimezone"
       ],
       "properties": {
         "addr": {
@@ -116,6 +119,18 @@
         },
         "rerankModel": {
           "type": "string"
+        },
+        "remindWindow": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prospectiveOverdueGrace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "defaultTimezone": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
