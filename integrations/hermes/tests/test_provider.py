@@ -1026,6 +1026,22 @@ def test_string_timeout_is_accepted(memory_server) -> None:
         provider.shutdown()
 
 
+def test_register_ships_memory_and_reflection_skills(memory_server) -> None:
+    skills = {}
+
+    class Ctx:
+        config = {"base_url": memory_server.base_url, "api_key": "alice-key"}
+
+        def register_memory_provider(self, provider):
+            pass
+
+        def register_skill(self, name, path, description=""):
+            skills[name] = (path.read_text(encoding="utf-8").splitlines()[1], bool(description))
+
+    register(Ctx()).shutdown()
+    assert skills == {"memory": ("name: memory", True), "reflection": ("name: reflection", True)}
+
+
 def _load_golden_format_cases() -> list[dict]:
     from pathlib import Path
 

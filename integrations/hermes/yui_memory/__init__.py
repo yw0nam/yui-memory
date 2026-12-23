@@ -5,6 +5,7 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone as dt_timezone
+from pathlib import Path
 from typing import Any, Callable
 
 from .client import DEFAULT_TIMEOUT_MS, YuiMemoryClient, YuiMemoryError
@@ -17,6 +18,9 @@ except ImportError:
     _BaseProvider = object  # type: ignore[assignment,misc]
 
 __all__ = ["YuiMemoryClient", "YuiMemoryError", "YuiMemoryProvider", "register"]
+
+# resolve() finds the skills when an install links the plugin's files one by one.
+_SKILLS_DIR = Path(__file__).resolve().parent / "skills"
 
 _EMPTY_STATUS = {
     "ok": False, "items": 0, "total_tokens": 0, "degraded": False,
@@ -269,6 +273,16 @@ def _read_hermes_config() -> dict[str, Any]:
     return {}
 
 
+def _register_skills(ctx: Any) -> None:
+    register_skill = getattr(ctx, "register_skill", None)
+    if register_skill is None:
+        return
+    for path in sorted(_SKILLS_DIR.glob("*/SKILL.md")):
+        header = path.read_text(encoding="utf-8").split("---", 2)[1]
+        description = header.split("description:", 1)[1].strip().strip('"')
+        register_skill(path.parent.name, path, description=description)
+
+
 def register(ctx: Any) -> YuiMemoryProvider:
     config: dict[str, Any] = _read_hermes_config()
     for attr in ("config", "plugin_config", "pluginConfig"):
@@ -287,4 +301,5 @@ def register(ctx: Any) -> YuiMemoryProvider:
     if register_fn is None:
         raise AttributeError("plugin context has no register_memory_provider")
     register_fn(provider)
+    _register_skills(ctx)
     return provider

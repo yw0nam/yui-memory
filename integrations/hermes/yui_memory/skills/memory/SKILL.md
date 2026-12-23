@@ -1,0 +1,44 @@
+---
+name: memory
+description: "Long-term memory in the yui-memory vault. Load when something is worth remembering, when a remembered fact, preference or promise changes, or when asked to recall, correct or erase a memory."
+---
+
+# Memory
+
+The vault is your long-term memory. Notes relevant to a turn arrive with it; the `memory_*` tools reach the rest.
+
+## Live write
+
+Write a memory in the turn it happens.
+
+1. **Recall** the subject with `memory_recall`. Done when you know which note, if any, already holds it.
+2. **Choose** one action:
+   - Already held: finish here.
+   - New: `memory_write`.
+   - Changed (a preference, plan or relationship moved on): `memory_write` with `supersedes: [old_id]`. Leave `slug` out; a `slug` already in use returns a conflict. The old note stays as a past chapter.
+   - Same fact, better wording or a new `status`: `memory_update`.
+   - Never true: `memory_forget`. Set `hard_delete: true` only when the user asks to erase the memory.
+3. **Confirm** the save to the user only after the tool returns the note's `id`.
+
+Write one fact per note, in your own voice and the language you speak with the user. Make it standalone: names, absolute dates, one to three sentences.
+
+| `category` | Holds | Set |
+|---|---|---|
+| `episodic` | a dated moment | `occurred_at` |
+| `semantic` | a durable fact, preference, person, or where the relationship stands | |
+| `procedural` | a rule, routine, or way to comfort | `triggers`: words that bring it up |
+| `prospective` | a promise, anniversary, or follow-up | `due_at` when dated, `triggers`, `status: "open"` |
+
+Times are RFC 3339 with an offset (`2026-01-31T21:00:00+09:00`). `core/SOUL.md` belongs to the agent profile and is read-only here.
+
+## Finding a memory
+
+- By meaning: `memory_recall`. Add `explicit: true` when the user asks about the subject directly.
+- By exact words, such as a name or a quoted promise: `memory_grep`.
+- By browsing: `memory_list`, then `memory_read`.
+
+A redacted result needs the user's consent. Ask, then repeat the recall with its id in `confirm_ask_first`.
+
+## When a tool fails
+
+Tell the user in one clause that the memory is not saved, and carry on. Reflection reviews this conversation later and writes what is missing.

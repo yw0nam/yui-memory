@@ -79,6 +79,11 @@ memory:
 
 Hermes permits one external `MemoryProvider` per profile. When customizing `platform_toolsets.yui`, keep `hermes-cli` (the default) or include `memory` so the memory provider stays enabled.
 
+The plugin ships two read-only skills, so profiles need no copy of their own:
+
+- `yui_memory:memory`: when and how the agent writes, finds, corrects and erases memories.
+- `yui_memory:reflection`: a review of the YUI conversation since the last run. Schedule it as a daily Hermes cron job with the prompt `Load the yui_memory:reflection skill with skill_view and follow it.`
+
 ### 3. Connect OpenClaw (`integrations/openclaw/`)
 
 Build the plugin locally first (`dist/` is not checked in), then install it:
