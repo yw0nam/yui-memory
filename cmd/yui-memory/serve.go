@@ -115,7 +115,7 @@ func consumeWatchEvents(ctx context.Context, watch *watcher.Watcher, svc *servic
 
 func newHTTPServer(cfg *config.Config, svc *service.Service, logger *slog.Logger) *http.Server {
 	auth := policy.NewAuthenticator(cfg.APIKeys)
-	handler := httpapi.NewServer(svc, auth, mcpapi.NewHandler(svc), logger)
+	handler := httpapi.NewServer(svc, auth, mcpapi.NewHandler(svc, version), logger)
 	return &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,

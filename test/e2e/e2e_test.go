@@ -85,7 +85,7 @@ func newE2EStack(t *testing.T) *e2eStack {
 		{Key: e2eBobKey, Character: "bob"},
 	})
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	handler := httpapi.NewServer(svc, auth, mcpapi.NewHandler(svc), logger)
+	handler := httpapi.NewServer(svc, auth, mcpapi.NewHandler(svc, "test"), logger)
 	ts := httptest.NewServer(handler)
 	t.Cleanup(ts.Close)
 

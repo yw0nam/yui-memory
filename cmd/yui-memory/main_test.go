@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,5 +90,22 @@ func TestOpenDependenciesWiresRecallConfig(t *testing.T) {
 	}
 	if got[outNote.Frontmatter.ID] {
 		t.Errorf("expected 18h future note %s excluded when remind_window=12h", outNote.Frontmatter.ID)
+	}
+}
+
+func TestRunPrintsVersion(t *testing.T) {
+	var out strings.Builder
+	if err := run([]string{"--version"}, &out); err != nil {
+		t.Fatalf("run(--version): %v", err)
+	}
+	if got, want := out.String(), "yui-memory dev\n"; got != want {
+		t.Errorf("run(--version) printed %q, want %q", got, want)
+	}
+}
+
+func TestRunRejectsStrayArgument(t *testing.T) {
+	err := run([]string{"serve", "serve", "--config", "config.yaml"}, io.Discard)
+	if err == nil || err.Error() != `unexpected argument "serve"` {
+		t.Errorf("run(serve serve --config ...) error = %v, want unexpected argument \"serve\"", err)
 	}
 }

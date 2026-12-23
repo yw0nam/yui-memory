@@ -33,7 +33,7 @@ vuln:
 	fi
 
 build:
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w" -o bin/yui-memory ./cmd/yui-memory
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w -X main.version=$$(git describe --tags --always --dirty)" -o bin/yui-memory ./cmd/yui-memory
 
 helm-lint:
 	helm lint --strict charts/yui-memory

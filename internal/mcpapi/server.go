@@ -15,10 +15,10 @@ import (
 	"github.com/yw0nam/yui-memory/internal/service"
 )
 
-func NewHandler(svc *service.Service) http.Handler {
+func NewHandler(svc *service.Service, version string) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "yui-memory",
-		Version: "1.0.0",
+		Version: version,
 	}, nil)
 	registerTools(server, svc)
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {

@@ -10,4 +10,5 @@ FROM gcr.io/distroless/static-debian12:nonroot
 USER 65532:65532
 COPY --from=builder /out/yui-memory /usr/local/bin/yui-memory
 EXPOSE 8090
-ENTRYPOINT ["/usr/local/bin/yui-memory", "serve"]
+ENTRYPOINT ["/usr/local/bin/yui-memory"]
+CMD ["serve"]

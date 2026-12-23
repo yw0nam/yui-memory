@@ -61,7 +61,7 @@ func newMCPTestEnv(t *testing.T) *mcpTestEnv {
 		},
 		{Key: bobKey, Character: "bob"},
 	})
-	handler := NewHandler(svc)
+	handler := NewHandler(svc, "1.2.3")
 	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, err := auth.AuthenticateToken(r.Header.Get("X-API-Key"))
 		if err != nil {
@@ -457,5 +457,14 @@ func TestMCPToolMasksInternalServiceError(t *testing.T) {
 	text := strings.TrimSpace(toolErrorText(t, res))
 	if text != "internal error" {
 		t.Errorf("tool error text = %q, want internal error", text)
+	}
+}
+
+func TestInitializeReportsServerVersion(t *testing.T) {
+	env := newMCPTestEnv(t)
+	session := connectSession(t, env.url, aliceKey)
+	got := session.InitializeResult().ServerInfo
+	if got.Name != "yui-memory" || got.Version != "1.2.3" {
+		t.Errorf("serverInfo = %s %s, want yui-memory 1.2.3", got.Name, got.Version)
 	}
 }
