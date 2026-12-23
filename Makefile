@@ -1,12 +1,19 @@
 GO ?= go
 
-.PHONY: verify lint test test-race vet vuln build helm-lint
+.PHONY: verify lint test test-race vet vuln build helm-lint e2e
 
 verify:
 	bash hack/verify-layout.sh
 	bash -n scripts/ci/test-guard.sh
+	bash -n scripts/ci/check-release-version.sh
+	bash -n scripts/ci/test-check-release-version.sh
 	bash hack/check-file-size.sh
 	bash hack/test-check-file-size.sh
+	bash scripts/ci/test-check-release-version.sh
+	bash scripts/ci/check-release-version.sh "v$$(sed -n 's/^version:[[:space:]]*//p' charts/yui-memory/Chart.yaml | head -n1 | tr -d '\"')"
+
+e2e:
+	$(GO) test -tags e2e ./test/e2e/...
 
 vet:
 	$(GO) vet ./...

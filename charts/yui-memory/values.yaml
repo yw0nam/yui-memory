@@ -8,7 +8,8 @@ strategy:
 
 image:
   repository: ghcr.io/yw0nam/yui-memory
-  tag: "0.1.0"
+  # Empty defaults to the chart appVersion.
+  tag: ""
   pullPolicy: IfNotPresent
 
 service:

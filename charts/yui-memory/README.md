@@ -40,7 +40,7 @@ secret:
 | `replicaCount` | `1` | Fixed at `1`; the schema rejects any other value. |
 | `strategy.type` | `Recreate` | Fixed at `Recreate`; the schema rejects rolling updates. |
 | `image.repository` | `ghcr.io/yw0nam/yui-memory` | Server image repository. |
-| `image.tag` | `0.1.0` | Server image tag. |
+| `image.tag` | `""` | Server image tag; empty uses the chart `appVersion`. |
 | `service.port` | `8090` | Service and container HTTP port. |
 | `config.addr` | `":8090"` | Server listen address in the ConfigMap. |
 | `config.vaultRoot` | `/vault` | Vault PVC mount path. |
