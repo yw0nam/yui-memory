@@ -986,6 +986,46 @@ def test_register_reads_hermes_config_without_env(memory_server, monkeypatch) ->
         provider.shutdown()
 
 
+def _install_secret_scope(monkeypatch, get_secret) -> None:
+    import sys
+    import types
+
+    pkg = types.ModuleType("agent")
+    mod = types.ModuleType("agent.secret_scope")
+    mod.get_secret = get_secret
+    pkg.secret_scope = mod
+    monkeypatch.setitem(sys.modules, "agent", pkg)
+    monkeypatch.setitem(sys.modules, "agent.secret_scope", mod)
+
+
+def test_api_key_comes_from_profile_scope_bound_at_initialize(memory_server, monkeypatch) -> None:
+    monkeypatch.setenv("YUI_MEMORY_API_KEY", "other-profile-key")
+    scope: dict[str, str] | None = None
+
+    def get_secret(name, default=None):
+        if scope is None:
+            raise RuntimeError("no profile secret scope active")
+        return scope.get(name, default)
+
+    _install_secret_scope(monkeypatch, get_secret)
+    provider = YuiMemoryProvider(base_url=memory_server.base_url)
+    try:
+        scope = {"YUI_MEMORY_API_KEY": "alice-key"}
+        provider.initialize("session-1")
+        provider.prefetch("tea")
+        assert memory_server.requests[-1]["headers"]["x-api-key"] == "alice-key"
+    finally:
+        provider.shutdown()
+
+
+def test_string_timeout_is_accepted(memory_server) -> None:
+    provider = YuiMemoryProvider(base_url=memory_server.base_url, api_key="alice-key", timeout_ms="800")
+    try:
+        assert "items" in json.loads(provider.handle_tool_call("memory_list", {}))
+    finally:
+        provider.shutdown()
+
+
 def _load_golden_format_cases() -> list[dict]:
     from pathlib import Path
 

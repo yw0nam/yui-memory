@@ -24,6 +24,22 @@ _EMPTY_STATUS = {
 }
 
 
+def _get_secret(name: str, default: str = "") -> str:
+    try:
+        from agent.secret_scope import get_secret
+    except ImportError:
+        get_secret = os.environ.get
+    return get_secret(name, default) or default
+
+
+def _setting(name: str, default: str = "") -> str:
+    try:
+        return _get_secret(name, default)
+    except RuntimeError:
+        # Hermes also constructs providers outside a profile scope, where get_secret raises.
+        return default
+
+
 def _require_id(args: dict[str, Any]) -> str:
     note_id = args.pop("id", None)
     if not isinstance(note_id, str) or not note_id.strip():
@@ -53,20 +69,21 @@ class YuiMemoryProvider(_BaseProvider):
         self,
         base_url: str | None = None,
         api_key: str | None = None,
-        timeout_ms: int | None = None,
+        timeout_ms: int | str | None = None,
         system_prompt: str = "",
         timezone: str | None = None,
         clock: Callable[[], datetime] | None = None,
     ):
-        resolved_url = base_url or os.environ.get("YUI_MEMORY_URL") or os.environ.get("YUI_MEMORY_BASE_URL")
+        resolved_url = base_url or _setting("YUI_MEMORY_URL") or _setting("YUI_MEMORY_BASE_URL")
         if not resolved_url:
             raise ValueError("yui-memory base_url is required")
-        resolved_key = api_key if api_key is not None else os.environ.get("YUI_MEMORY_API_KEY", "")
+        self._key_from_scope = api_key is None
+        resolved_key = _setting("YUI_MEMORY_API_KEY") if api_key is None else api_key
         if timeout_ms is None:
-            timeout_ms = int(os.environ.get("YUI_MEMORY_TIMEOUT_MS", str(DEFAULT_TIMEOUT_MS)))
-        resolved_tz = timezone if timezone is not None else os.environ.get("YUI_MEMORY_TIMEZONE", "UTC")
-        self._client = YuiMemoryClient(resolved_url, resolved_key, timeout_ms)
-        self._system_prompt = system_prompt or os.environ.get("YUI_MEMORY_SYSTEM_PROMPT", "")
+            timeout_ms = _setting("YUI_MEMORY_TIMEOUT_MS", str(DEFAULT_TIMEOUT_MS))
+        resolved_tz = timezone if timezone is not None else _setting("YUI_MEMORY_TIMEZONE", "UTC")
+        self._client = YuiMemoryClient(resolved_url, resolved_key, int(timeout_ms))
+        self._system_prompt = system_prompt or _setting("YUI_MEMORY_SYSTEM_PROMPT")
         self._tz = resolve_timezone(resolved_tz)
         self._clock = clock or (lambda: datetime.now(dt_timezone.utc))
         self._lock = threading.Lock()
@@ -78,6 +95,8 @@ class YuiMemoryProvider(_BaseProvider):
         self._status = dict(_EMPTY_STATUS)
 
     def initialize(self, session_id: str | None = None, **kwargs: Any) -> bool:
+        if self._key_from_scope:
+            self._client.api_key = _get_secret("YUI_MEMORY_API_KEY")
         with self._lock:
             if self._executor is None:
                 self._executor = ThreadPoolExecutor(max_workers=1)
