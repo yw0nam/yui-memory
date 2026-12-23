@@ -64,10 +64,18 @@ Kubernetes / k3s: install the chart in [`charts/yui-memory/`](charts/yui-memory/
 
 ### 2. Connect Hermes Agent (`integrations/hermes/`)
 
-Enable the thin Python plugin (`kind: memory`, entrypoint `yui_memory:register`) in the Hermes profile and configure `memory.yui_memory`:
+Copy the plugin into the profile's `plugins/` directory (`~/.hermes/plugins/` for the default profile):
+
+```bash
+mkdir -p ~/.hermes/plugins/yui_memory
+cp -r integrations/hermes/yui_memory/. integrations/hermes/plugin.yaml ~/.hermes/plugins/yui_memory/
+```
+
+Select it as `memory.provider` and configure `memory.yui_memory`. A memory provider needs no `plugins.enabled` entry:
 
 ```yaml
 memory:
+  provider: yui_memory
   yui_memory:
     base_url: "http://127.0.0.1:8090"
     api_key: "<api-key>"

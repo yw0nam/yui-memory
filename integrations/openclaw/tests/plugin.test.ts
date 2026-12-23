@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import plugin, {
   register,
@@ -298,6 +298,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await memoryServer.stop();
 });
 
@@ -321,6 +322,8 @@ describe("openclaw plugin contract", () => {
     expect(manifest.memoryBackends).toBe(true);
     expect(manifest.contracts).toEqual({ tools: TOOL_NAMES });
     expect(manifest.configSchema.additionalProperties).toBe(false);
+    // OpenClaw skips a plugin whose config misses a required key, before the env fallback runs.
+    expect(manifest.configSchema.required).toBeUndefined();
     expect(manifest.configSchema.properties.timezone).toEqual({
       type: "string",
       default: "UTC",
@@ -329,6 +332,21 @@ describe("openclaw plugin contract", () => {
       type: "object",
       additionalProperties: { type: "string" },
     });
+  });
+
+  it("registers with only environment variables set", async () => {
+    vi.stubEnv("YUI_MEMORY_URL", memoryServer.baseUrl);
+    vi.stubEnv("YUI_MEMORY_API_KEY", "env-key");
+    const { api, tools } = makeApi();
+    register(api);
+    await tools.memory_recall.execute("call-1", { query: "tea" });
+    expect(memoryServer.requests[0].headers["x-api-key"]).toBe("env-key");
+  });
+
+  it("names the missing URL when neither config nor environment has one", () => {
+    vi.stubEnv("YUI_MEMORY_URL", undefined);
+    vi.stubEnv("YUI_MEMORY_BASE_URL", undefined);
+    expect(() => register(makeApi().api)).toThrow("yui-memory baseUrl is required");
   });
 
   it("declares the OpenClaw extension entry point", () => {

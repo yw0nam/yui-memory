@@ -5,8 +5,6 @@
   "description": "Thin OpenClaw memory plugin adapter for yui-memory",
   "kind": "memory",
   "memoryBackends": true,
-  "entry": "./src/index.ts",
-  "main": "./dist/index.js",
   "contracts": {
     "tools": [
       "memory_recall",
@@ -42,7 +40,6 @@
         }
       }
     },
-    "additionalProperties": false,
-    "required": ["baseUrl"]
+    "additionalProperties": false
   }
 }

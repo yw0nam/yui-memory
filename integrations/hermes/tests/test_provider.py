@@ -1169,7 +1169,7 @@ def test_plugin_yaml_declares_provider_config_schema() -> None:
             encoding="utf-8"
         )
     )
-    assert manifest["kind"] == "memory"
+    assert manifest["kind"] == "exclusive"
     assert manifest["entrypoint"] == "yui_memory:register"
     assert manifest["config"] == {
         "base_url": {"env": "YUI_MEMORY_URL"},
