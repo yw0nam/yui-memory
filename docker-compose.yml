@@ -1,6 +1,7 @@
 services:
   yui-memory:
     build: .
+    user: "${YUI_MEMORY_USER:-65532:65532}"
     ports:
       - "127.0.0.1:8090:8090"
     environment:
@@ -11,6 +12,12 @@ services:
     volumes:
       - ./local-vault:/vault
       - ./local-data:/data
+      - type: bind
+        source: ./config.yaml
+        target: /etc/yui-memory/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
     read_only: true
     security_opt:
       - no-new-privileges:true

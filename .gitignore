@@ -2,6 +2,9 @@ bin/
 worktree/
 .any-subagent/
 .env
+/config.yaml
+/local-vault/
+/local-data/
 *.db
 *.db-shm
 *.db-wal

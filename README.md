@@ -48,16 +48,24 @@ The backend agent profile owns the Character's `core/SOUL.md`; API attempts to c
 
 Docker:
 
-- `docker-compose.yml` exposes `127.0.0.1:8090`, sets `YUI_MEMORY_ADDR=:8090`, `YUI_MEMORY_VAULT_ROOT=/vault`, `YUI_MEMORY_DATA_DIR=/data`, and `YUI_MEMORY_CONFIG=/etc/yui-memory/config.yaml`, and mounts `./local-vault` and `./local-data`. The image does not contain a config file, so mount `config.yaml` at `/etc/yui-memory/config.yaml` (for example through a compose override) before `docker compose up --build`.
-- Or build and run the image directly:
+Save the `config.yaml` above in the current directory first. The container needs to write only to `/vault` and `/data`. It runs as uid 65532 by default, which cannot write to directories you own, so pass your own uid; the notes then stay editable in Obsidian. Create the directories first, because Docker creates a missing one as root.
+
+- Compose builds the image and mounts `./config.yaml`, `./local-vault` and `./local-data`:
 
   ```bash
-  docker build -t yui-memory .
-  docker run --rm -p 127.0.0.1:8090:8090 \
-    -v /var/lib/yui-memory/vault:/vault \
-    -v /var/lib/yui-memory/data:/data \
+  mkdir -p local-vault local-data
+  YUI_MEMORY_USER="$(id -u):$(id -g)" docker compose up --build
+  ```
+
+- Or run the image of the latest release. The two variables point the `config.yaml` above at the mounted directories:
+
+  ```bash
+  mkdir -p local-vault local-data
+  docker run --rm -p 127.0.0.1:8090:8090 --user "$(id -u):$(id -g)" \
+    -e YUI_MEMORY_VAULT_ROOT=/vault -e YUI_MEMORY_DATA_DIR=/data \
+    -v "$PWD/local-vault:/vault" -v "$PWD/local-data:/data" \
     -v "$PWD/config.yaml:/etc/yui-memory/config.yaml:ro" \
-    yui-memory --config /etc/yui-memory/config.yaml
+    ghcr.io/yw0nam/yui-memory:latest --config /etc/yui-memory/config.yaml
   ```
 
 Kubernetes / k3s: install the chart in [`charts/yui-memory/`](charts/yui-memory/README.md) with a private values file; API keys come from the chart-managed Secret.

@@ -13,7 +13,16 @@ All Phase 1 tests sit at these pre-agreed public seams:
 | **S3. HTTP REST API** | `internal/httpapi` over real `httptest.Server` + temp Vault/SQLite | `X-API-Key` auth, character isolation, cross-read policy, 401/403/404/409, JSON wire contract | MCP protocol framing |
 | **S4. MCP Server** | `internal/mcpapi` via real MCP client (`initialize` → `tools/list` → `tools/call`) | Live-agent 7-tool recall/list/grep/read/write/update/forget contract, Streamable HTTP compliance | Backend prompt assembly |
 | **S5. Backend Plugins** | `integrations/hermes` (`pytest` + fake HTTP) & `integrations/openclaw` (`vitest` + fake HTTP) | Turn hooks (`prefetch`/`before_prompt_build`, `sync_turn`/`agent_end`), fail-open timeout handling | Live Hermes/OpenClaw gateway loading (verified in runtime evidence) |
-| **S6. Dreaming & Eval** | `internal/dream` `RunDream` + `eval/` probe/LongMemEval runner | Watermark idempotency, `DREAMS.md` output, strict/lenient recall & p95 latency metrics | Real LLM judge variance (unit tests use deterministic fixtures) |
+| **S6. Dreaming & Eval** | `internal/dream` `RunDream` + `eval/` probe/LongMemEval runner | Watermark idempotency, `dreams/YYYY-MM-DD.md` output, strict/lenient recall & p95 latency metrics | Real LLM judge variance (unit tests use deterministic fixtures) |
+
+`make e2e` runs the full-stack tests in `test/e2e/` against an in-process server, a temporary Vault and a temporary Index.
+
+The recall probes need a running server and the key of a Character kept for evaluation, because the runner writes probe notes to that Character and hard-deletes them afterwards:
+
+```bash
+cd eval && YUI_MEMORY_BASE_URL=http://127.0.0.1:8090 YUI_MEMORY_API_KEY=<api-key> \
+  uv run python -m yui_eval.runner --fixtures fixtures/sample_probes.yaml
+```
 
 ## What a test is for
 

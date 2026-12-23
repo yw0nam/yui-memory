@@ -50,6 +50,9 @@ secret:
 | `config.embedDim` | `0` | Embedder dimension; `0` disables vector search. |
 | `config.rerankBaseUrl` | `""` | Optional Cohere-compatible reranker base URL (non-secret). |
 | `config.rerankModel` | `""` | Optional reranker model name (non-secret). |
+| `config.remindWindow` | `"24h"` | How far ahead an open `prospective` note is recalled before it is due. |
+| `config.prospectiveOverdueGrace` | `"168h"` | How long an overdue open `prospective` note stays in automatic recall. |
+| `config.defaultTimezone` | `"UTC"` | IANA timezone for note dates written without an offset. |
 | `secret.create` | `true` | Render the chart-managed Secret; set `false` to use an externally managed Secret with the chart fullname. |
 | `secret.apiKeysJson` | `""` | Required `YUI_MEMORY_API_KEYS_JSON` binding list when `secret.create` is `true` (Secret only). |
 | `secret.embedApiKey` | `""` | Optional `YUI_MEMORY_EMBED_API_KEY` (Secret only). |

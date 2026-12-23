@@ -59,7 +59,7 @@ Any code change beyond a trivial single-file edit follows [`CONTRIBUTING.md`](CO
 
 ## Finding code
 
-State a location, a caller or a behaviour only from a lookup made in this session. Report what no lookup returned as unverified.
+State a location, a caller or a behaviour only from a lookup made in this session.
 
 - For callers and usages of a symbol, use the language server's reference lookup when the agent has one. A text search matches letters and misses an aliased import or a re-export.
 - For whether something exists, use an exact text search. A language server that has just started answers "no references" while it is still indexing; ask again before reporting none.
