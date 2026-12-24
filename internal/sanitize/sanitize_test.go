@@ -124,3 +124,26 @@ func TestCleanQueryDoesNotTruncateProseSignal(t *testing.T) {
 		t.Fatalf("prose signal line was modified: runes got=%d want=%d", len([]rune(got)), len([]rune(raw)))
 	}
 }
+
+func TestCleanQueryStripsPostHistoryInstructions(t *testing.T) {
+	raw := `<post_history_instructions>
+Keep every reply under two sentences.
+
+Talk about the sea.
+</post_history_instructions>
+<client_context>
+time: 2026-06-15T19:30:00+09:00 (Asia/Seoul)
+trigger: user message
+</client_context>
+
+What should I have for dinner?`
+	want := "trigger: user message\n\nWhat should I have for dinner?"
+	if got := CleanQuery(raw); got != want {
+		t.Errorf("CleanQuery() = %q, want %q", got, want)
+	}
+
+	unclosed := "what does <post_history_instructions> do?"
+	if got := CleanQuery(unclosed); got != unclosed {
+		t.Errorf("CleanQuery() = %q, want %q", got, unclosed)
+	}
+}
