@@ -28,7 +28,7 @@ api_keys:
         allowed_tags: ["shared"]
 ```
 
-Here `bob` can also read `alice`'s notes that carry the tag `shared`, and cannot change them. Without `allowed_tags`, the tag does not matter. Only notes with the `normal` [recall policy](memory.md#recall-policy) are shared. This includes `core/PINNED.md`, which recall can return, so set `allowed_tags` to limit a rule. Recall includes another character's notes only when the request sets `include_cross_read: true`.
+Here `bob` can also read `alice`'s notes that carry the tag `shared`, and cannot change them. Without `allowed_tags`, the tag does not matter. Only notes with the `normal` [recall policy](memory.md#recall-policy) are shared, and never those in `core/` or `dreams/`. Recall includes another character's notes only when the request sets `include_cross_read: true`.
 
 The environment variable takes the same list as JSON and replaces the whole list in the file:
 
