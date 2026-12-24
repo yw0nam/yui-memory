@@ -64,7 +64,7 @@ type recallInput struct {
 	Explicit         bool     `json:"explicit,omitempty" jsonschema:"true when the user asks about the subject directly. With scope private, this also finds scoped_explicit notes."`
 	IncludeCrossRead bool     `json:"include_cross_read,omitempty" jsonschema:"true to add notes that other characters share with you."`
 	MaxTokens        int      `json:"max_tokens,omitempty" jsonschema:"Token budget for the returned notes. Default 1200."`
-	Categories       []string `json:"categories,omitempty" jsonschema:"Only these categories: core, episodic, semantic, procedural, prospective. Default: all."`
+	Categories       []string `json:"categories,omitempty" jsonschema:"Only these categories: core, episodic, semantic, procedural, prospective. Default: all of them."`
 	ConfirmAskFirst  []string `json:"confirm_ask_first,omitempty" jsonschema:"Ids of redacted results to open. Ask the user first and pass the ids they agreed to."`
 }
 
@@ -72,7 +72,7 @@ type readInput struct {
 	ID        string `json:"id,omitempty" jsonschema:"Note id."`
 	Path      string `json:"path,omitempty" jsonschema:"Note path, such as semantic/user.md."`
 	StartLine int    `json:"start_line,omitempty" jsonschema:"First line to return, counted from 1."`
-	EndLine   int    `json:"end_line,omitempty" jsonschema:"Last line to return, inclusive."`
+	EndLine   int    `json:"end_line,omitempty" jsonschema:"Last line to return, inclusive. Default: 400 lines from start_line."`
 	Confirm   bool   `json:"confirm,omitempty" jsonschema:"true once the user agrees to open an ask_first note. Until then its text comes back empty."`
 	Character string `json:"character,omitempty" jsonschema:"Another character who shares notes with you. Default: your own notes."`
 }
@@ -100,7 +100,7 @@ type updateInput struct {
 	Title          *string  `json:"title,omitempty" jsonschema:"New title."`
 	Tags           []string `json:"tags,omitempty" jsonschema:"New list of tags; replaces the old list."`
 	Triggers       []string `json:"triggers,omitempty" jsonschema:"New list of trigger words; replaces the old list."`
-	RecallPolicy   *string  `json:"recall_policy,omitempty" jsonschema:"normal (default); scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees."`
+	RecallPolicy   *string  `json:"recall_policy,omitempty" jsonschema:"Omit to keep the current one. normal; scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees."`
 	Status         *string  `json:"status,omitempty" jsonschema:"open, completed, cancelled or snoozed."`
 	DueAt          *string  `json:"due_at,omitempty" jsonschema:"New due time. RFC 3339 with an offset, such as 2026-01-31T21:00:00+09:00."`
 	AffectResolved *bool    `json:"affect_resolved,omitempty" jsonschema:"Whether the feelings of the moment are settled."`

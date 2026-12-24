@@ -102,7 +102,7 @@ export function buildTools(client: YuiMemoryClient): PluginTool[] {
           "Token budget for the returned notes. Default 1200.",
         ),
         categories: strs(
-          "Only these categories: core, episodic, semantic, procedural, prospective. Default: all.",
+          "Only these categories: core, episodic, semantic, procedural, prospective. Default: all of them.",
         ),
         confirm_ask_first: strs(
           "Ids of redacted results to open. Ask the user first and pass the ids they agreed to.",
@@ -192,7 +192,7 @@ export function buildTools(client: YuiMemoryClient): PluginTool[] {
           "First line to return, counted from 1.",
         ),
         end_line: int(
-          "Last line to return, inclusive.",
+          "Last line to return, inclusive. Default: 400 lines from start_line.",
         ),
         confirm: bool(
           "true once the user agrees to open an ask_first note. Until then its text comes back empty.",
@@ -274,7 +274,7 @@ export function buildTools(client: YuiMemoryClient): PluginTool[] {
           "New list of trigger words; replaces the old list.",
         ),
         recall_policy: str(
-          "normal (default); scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees.",
+          "Omit to keep the current one. normal; scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees.",
         ),
         status: str(
           "open, completed, cancelled or snoozed.",

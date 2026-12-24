@@ -7,7 +7,7 @@
       "explicit": "true when the user asks about the subject directly. With scope private, this also finds scoped_explicit notes.",
       "include_cross_read": "true to add notes that other characters share with you.",
       "max_tokens": "Token budget for the returned notes. Default 1200.",
-      "categories": "Only these categories: core, episodic, semantic, procedural, prospective. Default: all.",
+      "categories": "Only these categories: core, episodic, semantic, procedural, prospective. Default: all of them.",
       "confirm_ask_first": "Ids of redacted results to open. Ask the user first and pass the ids they agreed to."
     }
   },
@@ -44,7 +44,7 @@
       "id": "Note id.",
       "path": "Note path, such as semantic/user.md.",
       "start_line": "First line to return, counted from 1.",
-      "end_line": "Last line to return, inclusive.",
+      "end_line": "Last line to return, inclusive. Default: 400 lines from start_line.",
       "confirm": "true once the user agrees to open an ask_first note. Until then its text comes back empty.",
       "character": "Another character who shares notes with you. Default: your own notes."
     }
@@ -76,7 +76,7 @@
       "title": "New title.",
       "tags": "New list of tags; replaces the old list.",
       "triggers": "New list of trigger words; replaces the old list.",
-      "recall_policy": "normal (default); scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees.",
+      "recall_policy": "Omit to keep the current one. normal; scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees.",
       "status": "open, completed, cancelled or snoozed.",
       "due_at": "New due time. RFC 3339 with an offset, such as 2026-01-31T21:00:00+09:00.",
       "affect_resolved": "Whether the feelings of the moment are settled.",
