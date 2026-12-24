@@ -4,6 +4,8 @@ The plugin connects a Hermes profile to one character. It recalls memories befor
 
 ## Install
 
+To set up the server, the key and the plugin in one go, give a coding agent the [install skill](../../integrations/hermes/skills/yui-memory-install/SKILL.md). By hand, with a server already running:
+
 From a clone of this repository, copy the plugin into the profile's `plugins/` directory. For the default profile that is `~/.hermes/plugins/`:
 
 ```bash

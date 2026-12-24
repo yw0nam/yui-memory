@@ -1,0 +1,50 @@
+"""Give one character an API key: add it to the server's env file and to the Hermes profile's .env."""
+
+import argparse
+import json
+import os
+import re
+import secrets
+from pathlib import Path
+
+KEYS = "YUI_MEMORY_API_KEYS_JSON"
+
+
+def read_lines(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+def write_values(path: Path, values: dict[str, str]) -> None:
+    kept = [line for line in read_lines(path) if line.split("=", 1)[0].strip() not in values]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.truncate()
+        out.write("\n".join([*kept, *(f"{k}={v}" for k, v in values.items())]) + "\n")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("character")
+    parser.add_argument("profile_env", type=Path)
+    parser.add_argument("--url", default="http://127.0.0.1:8090")
+    parser.add_argument("--server-env", type=Path, default=Path.home() / ".yui-memory" / "server.env")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.character):
+        parser.error("character: use lowercase letters, digits, _ and -")
+
+    raw = next((line for line in read_lines(args.server_env) if line.startswith(f"{KEYS}=")), f"{KEYS}=[]")
+    bindings = json.loads(raw.split("=", 1)[1])
+    key = next((b["key"] for b in bindings if b["character"] == args.character), None)
+    if key is None:
+        key = secrets.token_hex(32)
+        bindings.append({"key": key, "character": args.character})
+        write_values(args.server_env, {KEYS: json.dumps(bindings)})
+    write_values(args.profile_env, {"YUI_MEMORY_URL": args.url, "YUI_MEMORY_API_KEY": key})
+    print("server characters:", ", ".join(b["character"] for b in bindings))
+    print("profile env:", args.profile_env)
+
+
+if __name__ == "__main__":
+    main()
