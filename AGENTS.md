@@ -24,6 +24,7 @@ Because `yui-memory` manages long-term personal and companion memories, **zero p
 | `eval/` | Offline probe & LongMemEval recall/latency harness | Public HTTP/MCP contract only |
 | `charts/yui-memory/` | Kubernetes / k3s Helm chart | `helm lint --strict`, Secret-only API keys, PVC keep policy |
 | `hack/`, `scripts/ci/` | Layout, file-size ratchet, and test-guard scripts | `check-file-size.sh` self-tested; `test-guard.sh` syntax-checked in `make verify` |
+| `docs/guide/` | User guides, one topic per page; the README links to them | `CONTRIBUTING.md` docs rules |
 | `docs/adr/`, `docs/agent-guide/`, `docs/agents/` | Permanent ADRs and agent workflow guides | Read before designing changes |
 | `test/e2e/` | End-to-end tests (`-tags e2e`) | Real server, temp vault/index, zero mocks |
 
