@@ -1,0 +1,93 @@
+{
+  "memory_recall": {
+    "description": "Recall what long-term memory holds about a subject, best match first. Use it before answering from memory, and before memory_write to find a note that already holds the subject.",
+    "parameters": {
+      "query": "The subject in natural language, with the names and words the note would use.",
+      "scope": "private when you talk with the user alone, group when others are present. When omitted, notes with a scoped recall_policy stay hidden.",
+      "explicit": "true when the user asks about the subject directly. With scope private, this also finds scoped_explicit notes.",
+      "include_cross_read": "true to add notes that other characters share with you.",
+      "max_tokens": "Token budget for the returned notes. Default 1200.",
+      "categories": "Only these categories: core, episodic, semantic, procedural, prospective. Default: all.",
+      "confirm_ask_first": "Ids of redacted results to open. Ask the user first and pass the ids they agreed to."
+    }
+  },
+  "memory_list": {
+    "description": "Browse notes by category, path or status, such as every open promise. Returns paths and metadata; memory_read gives the text.",
+    "parameters": {
+      "category": "One category: core, episodic, semantic, procedural, prospective or dreams. Default: all but dreams.",
+      "glob": "Path pattern such as episodic/2026/**. A pattern without a slash matches the file name.",
+      "status": "Only notes with this status: open, completed, cancelled or snoozed.",
+      "include_invalid": "true to include superseded and forgotten notes.",
+      "scope": "private (default), or group to leave out scoped and ask_first notes.",
+      "sort": "updated_desc (default), path_asc or occurred_desc.",
+      "limit": "Notes per page. Default 50, at most 100.",
+      "cursor": "next_cursor from the previous page. Keep the same sort."
+    }
+  },
+  "memory_grep": {
+    "description": "Find exact words in the text of notes, such as a name or a quoted promise. Returns paths and line numbers for memory_read. To search by meaning, use memory_recall.",
+    "parameters": {
+      "query": "The text to find, or a pattern when regex is true.",
+      "regex": "true to treat query as an RE2 regular expression.",
+      "case_sensitive": "Default false.",
+      "category": "One category: core, episodic, semantic, procedural, prospective or dreams. Default: all but dreams.",
+      "glob": "Path pattern such as episodic/2026/**. A pattern without a slash matches the file name.",
+      "include_invalid": "true to include superseded and forgotten notes.",
+      "scope": "private (default), or group to leave out scoped notes. ask_first notes are never searched.",
+      "context_lines": "Lines to show around each match, 0 to 3. Default 0.",
+      "max_matches": "Default 20, at most 100."
+    }
+  },
+  "memory_read": {
+    "description": "Read one note in full, with the notes that link to it. Pass exactly one of id or path, taken from a recall, list or grep result.",
+    "parameters": {
+      "id": "Note id.",
+      "path": "Note path, such as semantic/user.md.",
+      "start_line": "First line to return, counted from 1.",
+      "end_line": "Last line to return, inclusive.",
+      "confirm": "true once the user agrees to open an ask_first note. Until then its text comes back empty.",
+      "character": "Another character who shares notes with you. Default: your own notes."
+    }
+  },
+  "memory_write": {
+    "description": "Save one new memory as its own note. Recall the subject first. When a known fact has changed, pass the old note's id in supersedes, and the old note stays as history. When the fact is the same and only its wording or status changes, use memory_update. The memory is saved once the result has an id.",
+    "parameters": {
+      "category": "episodic: a dated moment. semantic: a lasting fact, preference, person or relationship. procedural: a rule, routine or way to comfort. prospective: a promise, anniversary or follow-up.",
+      "slug": "File name. Leave it out to name the file after the title; a slug already in use returns a conflict.",
+      "title": "Short title that names the subject.",
+      "body": "One fact in one to three sentences that stand alone: names, absolute dates, in the language you speak with the user.",
+      "tags": "Labels for the note.",
+      "triggers": "For procedural and prospective notes: words that bring the note up when a message contains one.",
+      "supersedes": "Ids of the notes this one replaces.",
+      "recall_policy": "normal (default); scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees.",
+      "occurred_at": "For episodic notes: when it happened. RFC 3339 with an offset, such as 2026-01-31T21:00:00+09:00.",
+      "due_at": "For prospective notes: when it is due. RFC 3339 with an offset, such as 2026-01-31T21:00:00+09:00.",
+      "status": "For prospective notes: open (default), completed, cancelled or snoozed.",
+      "affect_resolved": "For episodic notes: whether the feelings of the moment are settled.",
+      "resolution_note": "How those feelings were settled."
+    }
+  },
+  "memory_update": {
+    "description": "Edit a note in place: better wording, or a new status when a promise is kept or cancelled. The previous text is lost, so when the fact itself changed, use memory_write with supersedes.",
+    "parameters": {
+      "id": "Note id.",
+      "mode": "replace (default) puts body in place of the text; append adds body at the end.",
+      "body": "New text.",
+      "title": "New title.",
+      "tags": "New list of tags; replaces the old list.",
+      "triggers": "New list of trigger words; replaces the old list.",
+      "recall_policy": "normal (default); scoped_implicit: private talk only; scoped_explicit: private talk, and only when asked about directly; ask_first: the text stays hidden until the user agrees.",
+      "status": "open, completed, cancelled or snoozed.",
+      "due_at": "New due time. RFC 3339 with an offset, such as 2026-01-31T21:00:00+09:00.",
+      "affect_resolved": "Whether the feelings of the moment are settled.",
+      "resolution_note": "How those feelings were settled."
+    }
+  },
+  "memory_forget": {
+    "description": "Take a memory that was never true out of recall; its file stays. When a fact has changed, use memory_write with supersedes.",
+    "parameters": {
+      "id": "Note id.",
+      "hard_delete": "true erases the file for good. Set it only when the user asks to erase the memory."
+    }
+  }
+}

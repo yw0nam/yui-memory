@@ -426,9 +426,26 @@ describe("openclaw plugin contract", () => {
     expect(tools.memory_list.parameters.required).toEqual([]);
     expect(tools.memory_grep.parameters.required).toEqual(["query"]);
     expect(tools.memory_read.parameters.required).toEqual([]);
-    expect(tools.memory_recall.description.toLowerCase()).toContain("semantic");
-    expect(tools.memory_list.description.toLowerCase()).toContain("browse");
-    expect(tools.memory_grep.description.toLowerCase()).toContain("regex");
+    const golden = JSON.parse(
+      readFileSync(
+        new URL("../../testdata/tool_descriptions_golden.json", import.meta.url),
+        "utf-8",
+      ),
+    );
+    const described = Object.fromEntries(
+      Object.entries(tools).map(([name, tool]) => [
+        name,
+        {
+          description: tool.description,
+          parameters: Object.fromEntries(
+            Object.entries(
+              tool.parameters.properties as Record<string, { description?: string }>,
+            ).map(([param, prop]) => [param, prop.description]),
+          ),
+        },
+      ]),
+    );
+    expect(described).toEqual(golden);
   });
 
   it("runs turn hooks in order with exact wire payloads and headers", async () => {
