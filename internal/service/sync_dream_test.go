@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -370,5 +371,36 @@ func TestRebuildAllEnsuresCharactersAndRebuilds(t *testing.T) {
 	rel, err = stack.index.ResolvePathByID(ctx, "bob", bobNote.Frontmatter.ID)
 	if err != nil || rel != "semantic/n.md" {
 		t.Errorf("ResolvePathByID(bob) = %q, err=%v, want semantic/n.md", rel, err)
+	}
+}
+
+type dreamFunc func(character string) error
+
+func (f dreamFunc) Run(_ context.Context, character string) (model.DreamReport, error) {
+	return model.DreamReport{Character: character}, f(character)
+}
+
+func TestRunDreamEveryRepeatsPastAFailingCharacter(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	errBroken := errors.New("broken vault")
+	stack := newTestStack(t, dreamFunc(func(character string) error {
+		if character == "bob" {
+			return errBroken
+		}
+		return nil
+	}))
+	var got []string
+	stack.svc.RunDreamEvery(ctx, time.Millisecond, []string{"alice", "bob", "charlie"}, func(character string, _ model.DreamReport, err error) {
+		if errors.Is(err, errBroken) != (character == "bob") {
+			t.Errorf("%s: error = %v", character, err)
+		}
+		if got = append(got, character); len(got) == 6 {
+			cancel()
+		}
+	})
+	want := []string{"alice", "bob", "charlie", "alice", "bob", "charlie"}
+	if !slices.Equal(got, want) {
+		t.Errorf("runs = %v, want %v", got, want)
 	}
 }

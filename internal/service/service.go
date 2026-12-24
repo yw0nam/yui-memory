@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/yw0nam/yui-memory/internal/index"
 	"github.com/yw0nam/yui-memory/internal/model"
@@ -100,6 +101,26 @@ func (s *Service) RunDream(ctx context.Context, p model.Principal) (model.DreamR
 		}
 	}
 	return report, nil
+}
+
+// RunDreamEvery runs a dream for every character now and then once per interval, until ctx is done.
+func (s *Service) RunDreamEvery(ctx context.Context, interval time.Duration, characters []string, done func(string, model.DreamReport, error)) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		for _, character := range characters {
+			if ctx.Err() != nil {
+				return
+			}
+			report, err := s.RunDream(ctx, model.Principal{Character: character})
+			done(character, report, err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func (s *Service) GetWatermark(_ context.Context, p model.Principal, source string) (model.Watermark, error) {
