@@ -37,7 +37,7 @@ Point a Streamable HTTP MCP client at `http://127.0.0.1:8090/mcp` with one of th
 | `GET /v1/notes/{id}` | Read a note by id |
 | `GET /v1/notes/by-path` | Read a note by path |
 | `PATCH /v1/notes/{id}` | Change a note |
-| `DELETE /v1/notes/{id}` | Forget a note |
+| `DELETE /v1/notes/{id}` | Forget a note; add `?hard_delete=true` to erase it |
 | `POST /v1/grep` | Search note text |
 | `POST /v1/dream` | Write the stale and duplicate report for the character |
 | `POST /v1/index/rebuild` | Rebuild the character's index |

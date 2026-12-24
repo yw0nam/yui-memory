@@ -24,7 +24,7 @@ Recall answers one question: which memories matter for this message? It gathers 
 3. Open `prospective` notes that are due soon or slightly overdue, or whose trigger word is in the message.
 4. Notes that match the message by keyword and, if you turn it on, by meaning, plus notes linked to them with `[[wikilinks]]`.
 
-It then fills a budget of 1200 tokens by default. [Configuration](configuration.md#recall) sets the time window for promises.
+It then fills a budget of 1200 tokens, or the `max_tokens` of the request. [Configuration](configuration.md#recall) sets the time window for promises.
 
 ## Changing a memory
 
@@ -32,7 +32,7 @@ It then fills a budget of 1200 tokens by default. [Configuration](configuration.
 |---|---|---|
 | The fact changed | Write a new note that lists the old id in `supersedes` | The old note leaves recall and stays readable as history |
 | The wording or status needs a fix | Update the note | The same note changes |
-| The memory is wrong | Forget the note | It leaves recall; the file stays |
+| The memory is wrong | Forget the note | It leaves recall, lists and text search; the file stays |
 | The user wants it erased | Forget it with `hard_delete` | The file and its index rows are removed |
 
 ## Recall policy

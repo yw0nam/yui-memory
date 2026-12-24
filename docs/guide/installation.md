@@ -54,7 +54,7 @@ curl -s http://127.0.0.1:8090/readyz   # {"status":"ok"}
 
 | Command | What it does |
 |---|---|
-| `yui-memory serve` | Starts the server. This is the default command. |
+| `yui-memory serve` | Starts the server and watches the vault for edits. This is the default command. |
 | `yui-memory reindex` | Rebuilds the index from the vault. `serve` also does this when it starts. |
 | `yui-memory dream` | Counts stale and duplicate notes for every character and writes the report to `dreams/YYYY-MM-DD.md`. It changes no other note. |
 | `yui-memory --version` | Prints the version. |
