@@ -372,3 +372,38 @@ func TestRebuildAllEnsuresCharactersAndRebuilds(t *testing.T) {
 		t.Errorf("ResolvePathByID(bob) = %q, err=%v, want semantic/n.md", rel, err)
 	}
 }
+
+func TestRunDreamEveryReportsAtOnceAndAgain(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	stack := newTestStack(t, nil)
+	for _, character := range []string{"alice", "bob"} {
+		if err := stack.vault.EnsureCharacter(character); err != nil {
+			t.Fatalf("EnsureCharacter(%s): %v", character, err)
+		}
+	}
+	runs := map[string]int{}
+	stack.svc.RunDreamEvery(ctx, 5*time.Millisecond, []string{"alice", "../bad", "bob"}, func(character string, report model.DreamReport, err error) {
+		if character == "../bad" {
+			if err == nil {
+				t.Error("../bad: error = nil, want an error")
+			}
+			return
+		}
+		if err != nil {
+			t.Errorf("%s: %v", character, err)
+			cancel()
+			return
+		}
+		if _, statErr := os.Stat(filepath.Join(stack.vaultDir, character, report.DreamRelPath)); statErr != nil {
+			t.Errorf("%s report: %v", character, statErr)
+		}
+		runs[character]++
+		if runs["bob"] == 2 {
+			cancel()
+		}
+	})
+	if runs["alice"] != 2 || runs["bob"] != 2 {
+		t.Errorf("runs = %v, want 2 each", runs)
+	}
+}
