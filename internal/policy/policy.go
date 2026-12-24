@@ -135,6 +135,9 @@ func FilterRecalledItem(p model.Principal, item model.RecallItem, scope model.Sc
 				break
 			}
 		}
+		if item.Category == model.CategoryCore || item.Category == model.CategoryDreams {
+			return model.RecallItem{}, false
+		}
 		if rule == nil || recallPolicy != model.RecallPolicyNormal {
 			return model.RecallItem{}, false
 		}

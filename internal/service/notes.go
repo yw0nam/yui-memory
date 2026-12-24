@@ -63,9 +63,6 @@ func validateCrossReadNote(p model.Principal, target string, note model.Note) (m
 	if note.Frontmatter.InvalidAt != nil {
 		return model.Note{}, model.ErrNotFound
 	}
-	if note.Category == model.CategoryCore || note.Category == model.CategoryDreams {
-		return model.Note{}, model.ErrForbidden
-	}
 	item := model.RecallItem{
 		ID:              note.Frontmatter.ID,
 		RelPath:         note.RelPath,
