@@ -1,7 +1,7 @@
 {
   "id": "yui-memory",
   "name": "Yui Memory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Thin OpenClaw memory plugin adapter for yui-memory",
   "kind": "memory",
   "memoryBackends": true,
