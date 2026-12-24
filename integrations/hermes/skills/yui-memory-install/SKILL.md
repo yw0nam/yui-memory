@@ -21,7 +21,7 @@ The API key goes from the script into two files. Read those files only through t
 ## 1. Look for a running server
 
 ```bash
-docker inspect yui-memory --format '{{range .Mounts}}{{.Source}} {{end}}'
+docker container inspect yui-memory --format '{{range .Mounts}}{{.Source}} {{end}}'
 curl -s -m 3 http://127.0.0.1:<port>/readyz
 ```
 
