@@ -18,7 +18,7 @@ Shared domain terms for `yui-memory`. Use these exact terms in code, APIs, front
 | **Hard Delete** | Explicit erasure (`hard_delete=true`) removing the Vault file and purging its rows from `index.db` (`secure_delete=ON` + `wal_checkpoint(TRUNCATE)`). | `soft_delete`, `invalidate` |
 | **Hub Dampening** | Inverse-degree weighting plus a hard bridge stop-rule preventing high-degree hub nodes (such as `semantic/user.md` or `semantic/relationship.md`) from flooding 2-hop wikilink graph expansion. | `graph_pruning` |
 | **Trigger** | A deterministic, CJK-safe substring pattern in `procedural` or `prospective` frontmatter that guarantees surfacing when matched in the sanitized query (Lorebook pattern). | `keyword_rule`, `regex_hook` |
-| **Dream** | Offline consolidation pass (`/v1/dream`) advancing character watermarks (`.yui-state.json`), resolving duplicate/stale notes, and writing a human-reviewable summary to `dreams/YYYY-MM-DD.md` (never auto-injected into turn prompts). | `batch_sync`, `compaction` |
+| **Dream** | Offline consolidation pass (`/v1/dream`) that counts stale and duplicate notes, advances its watermark (`.yui-state.json`), and writes a human-reviewable summary to `dreams/YYYY-MM-DD.md` (never auto-injected into turn prompts). | `batch_sync`, `compaction` |
 | **Cross-Read Policy** | Explicit server configuration granting a character read-only access to allowed notes of another character; cross-read results always carry `source_character` and strip `scoped_*`/`ask_first` notes. | `shared_write`, `federation` |
 | **Principal** | Authenticated caller identity derived from `X-API-Key` (or `Authorization: Bearer`), binding the caller to its owning `Character` and `CrossReadPolicy`. | `user`, `role` |
 

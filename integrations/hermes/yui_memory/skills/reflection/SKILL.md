@@ -5,7 +5,7 @@ description: "Reflection: review the conversation since the watermark, write the
 
 # Reflection
 
-Reflection reviews every turn after the **watermark** exactly once. It runs unattended, where only the `memory_*` tools, `read_file` and the two commands below are approved: they cover the whole job.
+Reflection reviews every turn after the **watermark** exactly once. It runs unattended, where only the `memory_*` tools, `read_file` and the two `watermark.py` commands below are approved: they cover the whole job.
 
 1. **Read** the new turns:
 
@@ -24,13 +24,13 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
    Done when every recalled note is still true.
 
-4. **Dream**: write the audit note.
+4. **Log** the run, so the user can see what changed. Call `memory_write` with `category: "dreams"`, `recall_policy: "scoped_implicit"` and the title `Reflection YYYY-MM-DD` with today's date. In the body, give each note you wrote, updated or forgot one line:
+   - A note whose `recall_policy` is `normal`: the action, its path, and why, in a few words.
+   - An intimate note, or one with any other `recall_policy`: the action and its `id` only.
 
-   ```bash
-   curl -fsS -X POST "$YUI_MEMORY_URL/v1/dream" -H "X-API-Key: $YUI_MEMORY_API_KEY"
-   ```
+   When nothing changed, write `No changes.`
 
-   Done when it returns a `dream_rel_path`.
+   Done when it returns an `id`.
 
 5. **Advance** the watermark to the `last:` time from step 1. Skip this step when there were no new messages.
 
@@ -40,4 +40,4 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
    Done when it prints the new watermark.
 
-End with one line: notes written, updated and forgotten, `dream_rel_path`, and the watermark. If a tool fails, stop there, leave the watermark where it is so the next run reviews the same turns, and put the error in that line.
+End with one line: the number of notes written, updated and forgotten, the path of the log, and the watermark. If a tool fails, stop there, leave the watermark where it is so the next run reviews the same turns, and put the error in that line.

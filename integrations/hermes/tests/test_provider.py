@@ -1143,7 +1143,7 @@ def test_plugin_yaml_declares_provider_config_schema() -> None:
     from pathlib import Path
 
     manifest = _parse_plugin_yaml(
-        (Path(__file__).resolve().parents[1] / "plugin.yaml").read_text(
+        (Path(__file__).resolve().parents[1] / "yui_memory" / "plugin.yaml").read_text(
             encoding="utf-8"
         )
     )

@@ -4,14 +4,15 @@ The plugin connects a Hermes profile to one character. It recalls memories befor
 
 ## Install
 
-To set up the server, the key and the plugin in one go, give a coding agent the [install skill](../../integrations/hermes/skills/yui-memory-install/SKILL.md). By hand, with a server already running:
-
-From a clone of this repository, copy the plugin into the profile's `plugins/` directory. For the default profile that is `~/.hermes/plugins/`:
+To set up the server, the key and the plugin in one go, give a coding agent the [install skill](../../integrations/hermes/skills/yui-memory-install/SKILL.md). By hand, with a server already running, install the plugin into the profile:
 
 ```bash
-mkdir -p ~/.hermes/plugins/yui_memory
-cp -r integrations/hermes/yui_memory/. integrations/hermes/plugin.yaml ~/.hermes/plugins/yui_memory/
+hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_memory --force --no-enable
 ```
+
+Hermes scans every plugin and stops at one finding here, so the command needs `--force`. The finding is the line in the [reflection skill](../../integrations/hermes/yui_memory/skills/reflection/SKILL.md) that says its input is the complete conversation record: the skill reads the YUI conversation on this host and writes notes to your own memory server. Read it before you install. `hermes -p <profile> plugins update yui_memory --force` updates it.
+
+The install replaces a `plugins/yui_memory` folder that you copied by hand, with any edits in it. If that folder is a link to a checkout, remove the link first.
 
 Then select it in the profile's `config.yaml`, and restart Hermes:
 
@@ -48,7 +49,7 @@ The plugin brings two read-only skills. A profile needs no copy of its own.
 | `yui_memory:memory` | When and how to write, find, correct and erase memories |
 | `yui_memory:reflection` | Reviews the YUI conversation since the last run and saves what was missed |
 
-Schedule reflection as a daily Hermes cron job with this prompt:
+Each reflection run leaves a log in the vault, `dreams/reflection-<date>.md`: what it wrote, updated and forgot. A second run on the same day adds a second file. Sensitive notes appear by id only. Schedule reflection as a daily Hermes cron job with this prompt:
 
 ```text
 Load the yui_memory:reflection skill with skill_view and follow it.
