@@ -219,6 +219,15 @@ func TestRecallAppliesPrincipalAndCrossReadPolicy(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("CreateNote(hidden): %v", err)
 	}
+	if _, err := stack.vault.CreateNote("bob", vault.CreateNoteRequest{
+		Category: model.CategoryCore,
+		RelPath:  "core/PINNED.md",
+		Title:    "Pinned Cross",
+		Body:     "pinnedtoken core body",
+		Tags:     []string{"shared"},
+	}); err != nil {
+		t.Fatalf("CreateNote(pinned): %v", err)
+	}
 	if _, err := stack.svc.RebuildCharacter(ctx, "bob"); err != nil {
 		t.Fatalf("RebuildCharacter: %v", err)
 	}
@@ -247,6 +256,13 @@ func TestRecallAppliesPrincipalAndCrossReadPolicy(t *testing.T) {
 	}
 	if len(res.Items) != 0 {
 		t.Errorf("Recall(scoped cross) items = %+v, want scoped stripped", res.Items)
+	}
+	res, err = stack.svc.Recall(ctx, principal, model.RecallQuery{Query: "pinnedtoken", Scope: model.ScopePrivate, IncludeCrossRead: true})
+	if err != nil {
+		t.Fatalf("Recall(core cross): %v", err)
+	}
+	if len(res.Items) != 0 {
+		t.Errorf("Recall(core cross) items = %+v, want core stripped", res.Items)
 	}
 }
 
