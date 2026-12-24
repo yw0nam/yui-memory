@@ -72,7 +72,7 @@ It prints `200`.
 
 ## 4. Install the plugin
 
-Run the scan. It installs nothing while it reports a finding:
+Run the scan. When Hermes asks to confirm the finding, decline for now:
 
 ```bash
 hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_memory --no-enable
@@ -80,7 +80,7 @@ hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_me
 
 One finding is expected: the line in the reflection skill that says its input is the complete conversation record. That skill reads the YUI conversation on this host and writes notes to the user's own memory server. Show the user the scan and where to read the skill, `$REPO/integrations/hermes/yui_memory/skills/reflection/SKILL.md`. On any other finding, stop.
 
-After the user agrees:
+After the user agrees (this replaces a `plugins/yui_memory` folder copied by hand, with any edits in it):
 
 ```bash
 hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_memory --no-enable --force

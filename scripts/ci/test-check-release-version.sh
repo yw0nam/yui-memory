@@ -20,7 +20,7 @@ version: $version
 appVersion: "$version"
 EOF
   cat > "$repo/integrations/hermes/yui_memory/plugin.yaml" <<EOF
-name: yui-memory
+name: yui_memory
 version: $version
 kind: exclusive
 EOF

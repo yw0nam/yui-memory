@@ -12,6 +12,8 @@ hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_me
 
 Hermes scans every plugin and stops at one finding here, so the command needs `--force`. The finding is the line in the [reflection skill](../../integrations/hermes/yui_memory/skills/reflection/SKILL.md) that says its input is the complete conversation record: the skill reads the YUI conversation on this host and writes notes to your own memory server. Read it before you install. `hermes -p <profile> plugins update yui_memory --force` updates it.
 
+The install replaces a `plugins/yui_memory` folder that you copied by hand, with any edits in it. If that folder is a link to a checkout, remove the link first.
+
 Then select it in the profile's `config.yaml`, and restart Hermes:
 
 ```yaml
