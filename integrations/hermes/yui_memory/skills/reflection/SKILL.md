@@ -5,7 +5,7 @@ description: "Reflection: review the conversation since the watermark, write the
 
 # Reflection
 
-Reflection reviews every turn after the **watermark** exactly once. It runs unattended, where only the `memory_*` tools, `read_file` and the two commands below are approved: they cover the whole job.
+Reflection reviews every turn after the **watermark** exactly once. It runs unattended, where only the `memory_*` tools, `read_file` and the two `watermark.py` commands below are approved: they cover the whole job.
 
 1. **Read** the new turns:
 
@@ -24,15 +24,7 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
    Done when every recalled note is still true.
 
-4. **Dream**: write the audit note.
-
-   ```bash
-   curl -fsS -X POST "$YUI_MEMORY_URL/v1/dream" -H "X-API-Key: $YUI_MEMORY_API_KEY"
-   ```
-
-   Done when it returns a `dream_rel_path`.
-
-5. **Advance** the watermark to the `last:` time from step 1. Skip this step when there were no new messages.
+4. **Advance** the watermark to the `last:` time from step 1. Skip this step when there were no new messages.
 
    ```bash
    python3 ${HERMES_SKILL_DIR}/scripts/watermark.py advance <last>
@@ -40,4 +32,4 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
    Done when it prints the new watermark.
 
-End with one line: notes written, updated and forgotten, `dream_rel_path`, and the watermark. If a tool fails, stop there, leave the watermark where it is so the next run reviews the same turns, and put the error in that line.
+End with one line: notes written, updated and forgotten, and the watermark. If a tool fails, stop there, leave the watermark where it is so the next run reviews the same turns, and put the error in that line.

@@ -72,16 +72,22 @@ It prints `200`.
 
 ## 4. Install the plugin
 
+Run the scan. It installs nothing while it reports a finding:
+
 ```bash
-PLUGIN="$(dirname "$(hermes -p <profile> config path)")/plugins/yui_memory"
-mkdir -p "$PLUGIN"
-cp -r "$REPO/integrations/hermes/yui_memory/." "$REPO/integrations/hermes/plugin.yaml" "$PLUGIN/"
+hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_memory --no-enable
+```
+
+One finding is expected: the line in the reflection skill that says its input is the complete conversation record. That skill reads the YUI conversation on this host and writes notes to the user's own memory server. Show the user the scan and where to read the skill, `$REPO/integrations/hermes/yui_memory/skills/reflection/SKILL.md`. On any other finding, stop.
+
+After the user agrees:
+
+```bash
+hermes -p <profile> plugins install yw0nam/yui-memory/integrations/hermes/yui_memory --no-enable --force
 hermes -p <profile> config set memory.provider yui_memory
 ```
 
-Run the same commands after a `git pull` to update the plugin.
-
-Tell the user why this is a copy: `hermes plugins install` refuses this plugin. Its scanner flags the reflection skill, which sends the API key to the user's own memory server with `curl`. They can read that call in `$REPO/integrations/hermes/yui_memory/skills/reflection/SKILL.md`.
+`hermes -p <profile> plugins update yui_memory --force` updates the plugin later.
 
 **Check:** `hermes -p <profile> memory status` shows `Provider:  yui_memory`, `installed ✓` and `available ✓`, and lists no `base_url` or `api_key`. Those come from an older setup and win over the `.env`: remove each with `hermes -p <profile> config unset memory.yui_memory.<key>`.
 

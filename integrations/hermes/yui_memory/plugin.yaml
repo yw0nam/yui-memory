@@ -1,4 +1,4 @@
-name: yui-memory
+name: yui_memory
 version: 0.1.1
 description: Thin yui-memory REST memory provider for Hermes Agent
 entrypoint: yui_memory:register

@@ -12,14 +12,14 @@ passed=0
 
 write_repo() {
   local repo=$1 version=$2
-  mkdir -p "$repo/charts/yui-memory" "$repo/integrations/hermes" "$repo/integrations/openclaw"
+  mkdir -p "$repo/charts/yui-memory" "$repo/integrations/hermes/yui_memory" "$repo/integrations/openclaw"
   cat > "$repo/charts/yui-memory/Chart.yaml" <<EOF
 apiVersion: v2
 name: yui-memory
 version: $version
 appVersion: "$version"
 EOF
-  cat > "$repo/integrations/hermes/plugin.yaml" <<EOF
+  cat > "$repo/integrations/hermes/yui_memory/plugin.yaml" <<EOF
 name: yui-memory
 version: $version
 kind: exclusive
@@ -88,8 +88,8 @@ run_case "matching-tag-passes" 0 "check-release-version: ok" "" "$repo" v0.1.0
 repo="$tmp/prerelease"
 write_repo "$repo" 0.2.0-rc.1
 run_case "prerelease-tag-matches" 0 "check-release-version: ok" "" "$repo" v0.2.0-rc.1
-edit_file "$repo/integrations/hermes/plugin.yaml" 's/^version: .*/version: 0.2.0/'
-run_case "prerelease-mismatch-fails" 1 "integrations/hermes/plugin.yaml" "found '0.2.0'" "$repo" v0.2.0-rc.1
+edit_file "$repo/integrations/hermes/yui_memory/plugin.yaml" 's/^version: .*/version: 0.2.0/'
+run_case "prerelease-mismatch-fails" 1 "integrations/hermes/yui_memory/plugin.yaml" "found '0.2.0'" "$repo" v0.2.0-rc.1
 
 # Case 3: a tag without the leading v fails.
 repo="$tmp/nov"
@@ -107,7 +107,7 @@ check_file() {
 
 check_file "chart-version" charts/yui-memory/Chart.yaml 's/^version: .*/version: 9.9.9/'
 check_file "chart-appversion" charts/yui-memory/Chart.yaml 's/^appVersion: .*/appVersion: "9.9.9"/'
-check_file "hermes-plugin-yaml" integrations/hermes/plugin.yaml 's/^version: .*/version: 9.9.9/'
+check_file "hermes-plugin-yaml" integrations/hermes/yui_memory/plugin.yaml 's/^version: .*/version: 9.9.9/'
 check_file "hermes-pyproject" integrations/hermes/pyproject.toml 's/^version = .*/version = "9.9.9"/'
 check_file "hermes-uv-lock" integrations/hermes/uv.lock 's/^version = "0.1.0"/version = "9.9.9"/'
 check_file "openclaw-package-json" integrations/openclaw/package.json 's/"version": "0.1.0"/"version": "9.9.9"/'
@@ -116,8 +116,8 @@ check_file "openclaw-plugin-json" integrations/openclaw/openclaw.plugin.json 's/
 # Case 5: a version that cannot be found is a mismatch.
 repo="$tmp/missing"
 write_repo "$repo" 0.1.0
-edit_file "$repo/integrations/hermes/plugin.yaml" '/^version:/d'
-run_case "missing-version-fails" 1 "integrations/hermes/plugin.yaml" "not found" "$repo" v0.1.0
+edit_file "$repo/integrations/hermes/yui_memory/plugin.yaml" '/^version:/d'
+run_case "missing-version-fails" 1 "integrations/hermes/yui_memory/plugin.yaml" "not found" "$repo" v0.1.0
 
 repo="$tmp/missing-lock"
 write_repo "$repo" 0.1.0

@@ -81,7 +81,7 @@ json_version() {
 chart=charts/yui-memory/Chart.yaml
 check "$chart" version "$(yaml_value "$chart" version)"
 check "$chart" appVersion "$(yaml_value "$chart" appVersion)"
-check integrations/hermes/plugin.yaml "" "$(yaml_value integrations/hermes/plugin.yaml version)"
+check integrations/hermes/yui_memory/plugin.yaml "" "$(yaml_value integrations/hermes/yui_memory/plugin.yaml version)"
 check integrations/hermes/pyproject.toml "" "$(pyproject_version integrations/hermes/pyproject.toml)"
 check integrations/hermes/uv.lock "yui-memory-hermes" "$(lock_version integrations/hermes/uv.lock yui-memory-hermes)"
 check integrations/openclaw/package.json "" "$(json_version integrations/openclaw/package.json)"
