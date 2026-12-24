@@ -24,7 +24,11 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
    Done when every recalled note is still true.
 
-4. **Advance** the watermark to the `last:` time from step 1. Skip this step when there were no new messages.
+4. **Log** the run, so the user can see what changed. Call `memory_write` with `category: "dreams"` and the title `Reflection <today's date>`. In the body, give each note you wrote, updated or forgot one line: the action, its path, and why, in a few words. When nothing changed, write `No changes.` Recall never returns this log.
+
+   Done when it returns an `id`.
+
+5. **Advance** the watermark to the `last:` time from step 1. Skip this step when there were no new messages.
 
    ```bash
    python3 ${HERMES_SKILL_DIR}/scripts/watermark.py advance <last>
@@ -32,4 +36,4 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
    Done when it prints the new watermark.
 
-End with one line: notes written, updated and forgotten, and the watermark. If a tool fails, stop there, leave the watermark where it is so the next run reviews the same turns, and put the error in that line.
+End with one line: the number of notes written, updated and forgotten, the path of the log, and the watermark. If a tool fails, stop there, leave the watermark where it is so the next run reviews the same turns, and put the error in that line.

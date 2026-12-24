@@ -49,7 +49,7 @@ The plugin brings two read-only skills. A profile needs no copy of its own.
 | `yui_memory:memory` | When and how to write, find, correct and erase memories |
 | `yui_memory:reflection` | Reviews the YUI conversation since the last run and saves what was missed |
 
-Schedule reflection as a daily Hermes cron job with this prompt:
+Each reflection run leaves a log in the vault, `dreams/reflection-<date>.md`: what it wrote, updated and forgot. Schedule reflection as a daily Hermes cron job with this prompt:
 
 ```text
 Load the yui_memory:reflection skill with skill_view and follow it.
