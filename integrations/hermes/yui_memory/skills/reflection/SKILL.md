@@ -17,7 +17,7 @@ Reflection reviews every turn after the **watermark** exactly once. It runs unat
 
 2. **Keep** what live writing missed. Follow the Live write steps in the `yui_memory:memory` skill for each episode, preference, promise and rule in the turns. Summarize intimate scenes by their outcome. Done when every stretch of the conversation is held in a note or deliberately passed over.
 
-3. **Settle** the vault. Recall the relationship, recent preferences and open promises with `explicit: true`, and compare them with the turns you read.
+3. **Settle** the vault. Recall the relationship, recent preferences and open promises with `scope: "private"` and `explicit: true`, and compare them with the turns you read.
    - Outdated: supersede it.
    - Promise kept or cancelled: `memory_update` with `status: "completed"` or `"cancelled"`.
    - Never true: `memory_forget`.
