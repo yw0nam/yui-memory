@@ -9,10 +9,13 @@ import (
 
 const signalPayloadLimit = 300
 
-var clientContextTagRe = regexp.MustCompile(`(?i)</?client_context>`)
+var (
+	clientContextTagRe = regexp.MustCompile(`(?i)</?client_context>`)
+	postHistoryRe      = regexp.MustCompile(`(?is)<post_history_instructions>.*?</post_history_instructions>`)
+)
 
 func CleanQuery(raw string) string {
-	normalized := norm.NFKC.String(raw)
+	normalized := postHistoryRe.ReplaceAllString(norm.NFKC.String(raw), "")
 	lines := strings.Split(normalized, "\n")
 	filter := &contextFilter{out: make([]string, 0, len(lines))}
 	for _, line := range lines {
