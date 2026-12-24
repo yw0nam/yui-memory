@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -373,37 +374,33 @@ func TestRebuildAllEnsuresCharactersAndRebuilds(t *testing.T) {
 	}
 }
 
-func TestRunDreamEveryReportsAtOnceAndAgain(t *testing.T) {
+type dreamFunc func(character string) error
+
+func (f dreamFunc) Run(_ context.Context, character string) (model.DreamReport, error) {
+	return model.DreamReport{Character: character}, f(character)
+}
+
+func TestRunDreamEveryRepeatsPastAFailingCharacter(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	stack := newTestStack(t, nil)
-	for _, character := range []string{"alice", "bob"} {
-		if err := stack.vault.EnsureCharacter(character); err != nil {
-			t.Fatalf("EnsureCharacter(%s): %v", character, err)
+	errBroken := errors.New("broken vault")
+	stack := newTestStack(t, dreamFunc(func(character string) error {
+		if character == "bob" {
+			return errBroken
 		}
-	}
-	runs := map[string]int{}
-	stack.svc.RunDreamEvery(ctx, 5*time.Millisecond, []string{"alice", "../bad", "bob"}, func(character string, report model.DreamReport, err error) {
-		if character == "../bad" {
-			if err == nil {
-				t.Error("../bad: error = nil, want an error")
-			}
-			return
+		return nil
+	}))
+	var got []string
+	stack.svc.RunDreamEvery(ctx, time.Millisecond, []string{"alice", "bob", "charlie"}, func(character string, _ model.DreamReport, err error) {
+		if errors.Is(err, errBroken) != (character == "bob") {
+			t.Errorf("%s: error = %v", character, err)
 		}
-		if err != nil {
-			t.Errorf("%s: %v", character, err)
-			cancel()
-			return
-		}
-		if _, statErr := os.Stat(filepath.Join(stack.vaultDir, character, report.DreamRelPath)); statErr != nil {
-			t.Errorf("%s report: %v", character, statErr)
-		}
-		runs[character]++
-		if runs["bob"] == 2 {
+		if got = append(got, character); len(got) == 6 {
 			cancel()
 		}
 	})
-	if runs["alice"] != 2 || runs["bob"] != 2 {
-		t.Errorf("runs = %v, want 2 each", runs)
+	want := []string{"alice", "bob", "charlie", "alice", "bob", "charlie"}
+	if !slices.Equal(got, want) {
+		t.Errorf("runs = %v, want %v", got, want)
 	}
 }

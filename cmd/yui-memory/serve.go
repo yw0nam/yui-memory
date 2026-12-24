@@ -14,6 +14,7 @@ import (
 	"github.com/yw0nam/yui-memory/internal/config"
 	"github.com/yw0nam/yui-memory/internal/httpapi"
 	"github.com/yw0nam/yui-memory/internal/mcpapi"
+	"github.com/yw0nam/yui-memory/internal/model"
 	"github.com/yw0nam/yui-memory/internal/policy"
 	"github.com/yw0nam/yui-memory/internal/service"
 	"github.com/yw0nam/yui-memory/internal/watcher"
@@ -46,6 +47,7 @@ func runServe(args []string) error {
 	defer cancelWatch()
 	watchDone := runWatchLoop(watchCtx, watch, logger)
 	consumeDone := runWatchConsumer(watchCtx, watch, deps.svc, logger)
+	dreamDone := runDailyDream(watchCtx, deps, logger)
 
 	server := newHTTPServer(cfg, deps.svc, logger)
 	serveErr := make(chan error, 1)
@@ -60,6 +62,7 @@ func runServe(args []string) error {
 	}
 	<-watchDone
 	<-consumeDone
+	<-dreamDone
 	if err := deps.Close(); err != nil && runErr == nil {
 		runErr = err
 	}
@@ -93,6 +96,24 @@ func runWatchConsumer(ctx context.Context, watch *watcher.Watcher, svc *service.
 	go func() {
 		defer close(done)
 		consumeWatchEvents(ctx, watch, svc, logger)
+	}()
+	return done
+}
+
+func runDailyDream(ctx context.Context, deps *dependencies, logger *slog.Logger) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		deps.svc.RunDreamEvery(ctx, 24*time.Hour, deps.characters, func(character string, report model.DreamReport, err error) {
+			if err != nil {
+				if !errors.Is(err, context.Canceled) {
+					logger.Error("daily dream failed", "character", character, "error", err.Error())
+				}
+				return
+			}
+			logger.Info("daily_dream", "character", character, "report", report.DreamRelPath,
+				"stale", report.StaleCount, "duplicates", report.DuplicateGroups, "invalid_frontmatter", report.InvalidFrontmatterCount)
+		})
 	}()
 	return done
 }
