@@ -46,4 +46,4 @@ Set `recall_policy` on a note to control when it may surface:
 | `scoped_explicit` | Only in a private conversation, when the request sets `explicit: true` |
 | `ask_first` | Without its text, until the request confirms it with the note's id |
 
-"Private" is the request's `scope`: `private` by default, or `group`.
+A conversation is private when the request sets `scope: "private"`; the other value is `group`. Recall treats a request without a `scope` as not private, so scoped notes stay hidden. This includes the automatic recall of the Hermes and OpenClaw plugins. List and text search treat a missing `scope` as `private`.

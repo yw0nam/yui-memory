@@ -2,6 +2,9 @@ package mcpapi
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -19,10 +22,8 @@ func TestListBrowseToolsExactSevenAndSchemas(t *testing.T) {
 		t.Fatalf("ListTools: %v", err)
 	}
 	names := make([]string, 0, len(result.Tools))
-	descriptions := map[string]string{}
 	for _, tool := range result.Tools {
 		names = append(names, tool.Name)
-		descriptions[tool.Name] = tool.Description
 	}
 	sort.Strings(names)
 	wantNames := []string{
@@ -31,17 +32,6 @@ func TestListBrowseToolsExactSevenAndSchemas(t *testing.T) {
 	}
 	if strings.Join(names, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("tools = %v, want %v", names, wantNames)
-	}
-	wantDescriptions := map[string]string{
-		"memory_recall": `Ranked semantic search over long-term memories ("what do I know about X").`,
-		"memory_list":   "Browse note paths and metadata without content. Typical flow: memory_list/memory_grep -> memory_read.",
-		"memory_grep":   "Exact substring or RE2 regex search across note bodies, returning 1-based line numbers. Searches bodies only.",
-		"memory_read":   "Read one memory note by id or path, optionally a 1-based line range, with incoming backlinks. Provide either id or path.",
-	}
-	for name, want := range wantDescriptions {
-		if descriptions[name] != want {
-			t.Errorf("%s description = %q, want %q", name, descriptions[name], want)
-		}
 	}
 	requiredByTool := map[string][]string{}
 	for _, tool := range result.Tools {
@@ -259,4 +249,38 @@ func TestMCPReadByIDByPathRangeAndBacklinks(t *testing.T) {
 func writeToolNote(t *testing.T, session *mcp.ClientSession, args map[string]any) model.NoteView {
 	t.Helper()
 	return decodeToolJSON[model.NoteView](t, callTool(t, session, "memory_write", args))
+}
+
+func TestToolDescriptionsMatchGolden(t *testing.T) {
+	data, err := os.ReadFile("../../integrations/testdata/tool_descriptions_golden.json")
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+	type described struct {
+		Description string            `json:"description"`
+		Parameters  map[string]string `json:"parameters"`
+	}
+	var want map[string]described
+	if err := json.Unmarshal(data, &want); err != nil {
+		t.Fatalf("parse golden: %v", err)
+	}
+	env := newMCPTestEnv(t)
+	result, err := connectSession(t, env.url, aliceKey).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	got := map[string]described{}
+	for _, tool := range result.Tools {
+		schema, _ := tool.InputSchema.(map[string]any)
+		props, _ := schema["properties"].(map[string]any)
+		params := map[string]string{}
+		for name, raw := range props {
+			prop, _ := raw.(map[string]any)
+			params[name], _ = prop["description"].(string)
+		}
+		got[tool.Name] = described{Description: tool.Description, Parameters: params}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("tool descriptions = %+v, want golden %+v", got, want)
+	}
 }

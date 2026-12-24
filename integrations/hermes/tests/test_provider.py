@@ -847,6 +847,8 @@ def test_memory_read_requires_exactly_one_of_id_or_path(arguments, memory_server
 
 
 def test_tool_schemas_describe_browse_tools():
+    from pathlib import Path
+
     provider = YuiMemoryProvider(base_url="http://127.0.0.1:1", api_key="secret-key")
     schemas = provider.get_tool_schemas()
     assert [schema["name"] for schema in schemas] == [
@@ -865,61 +867,37 @@ def test_tool_schemas_describe_browse_tools():
         assert "oneOf" not in parameters
         assert "anyOf" not in parameters
 
-    recall = by_name["memory_recall"]
-    assert recall["description"].startswith(
-        'Ranked semantic search over long-term memories ("what do I know about X").'
+    golden_path = (
+        Path(__file__).resolve().parents[2]
+        / "testdata"
+        / "tool_descriptions_golden.json"
     )
+    assert {
+        schema["name"]: {
+            "description": schema["description"],
+            "parameters": {
+                name: prop.get("description")
+                for name, prop in schema["parameters"]["properties"].items()
+            },
+        }
+        for schema in schemas
+    } == json.loads(golden_path.read_text(encoding="utf-8"))
 
-    listed = by_name["memory_list"]
-    assert listed["description"] == (
-        "Browse note paths and metadata without content. "
-        "Typical flow: memory_list/memory_grep -> memory_read."
-    )
-    assert listed["parameters"]["required"] == []
-    assert listed["parameters"]["properties"] == {
-        "category": {"type": "string"},
-        "glob": {"type": "string"},
-        "status": {"type": "string"},
-        "include_invalid": {"type": "boolean"},
-        "scope": {"type": "string"},
-        "sort": {"type": "string"},
-        "limit": {"type": "integer"},
-        "cursor": {"type": "string"},
+    listed = by_name["memory_list"]["parameters"]["properties"]
+    assert {name: prop["type"] for name, prop in listed.items()} == {
+        "category": "string",
+        "glob": "string",
+        "status": "string",
+        "include_invalid": "boolean",
+        "scope": "string",
+        "sort": "string",
+        "limit": "integer",
+        "cursor": "string",
     }
-
-    grepped = by_name["memory_grep"]
-    assert grepped["description"] == (
-        "Exact substring or RE2 regex search across note bodies, returning 1-based "
-        "line numbers. Searches bodies only."
-    )
-    assert grepped["parameters"]["required"] == ["query"]
-    assert grepped["parameters"]["properties"] == {
-        "query": {"type": "string"},
-        "regex": {"type": "boolean"},
-        "case_sensitive": {"type": "boolean"},
-        "category": {"type": "string"},
-        "glob": {"type": "string"},
-        "include_invalid": {"type": "boolean"},
-        "scope": {"type": "string"},
-        "context_lines": {"type": "integer"},
-        "max_matches": {"type": "integer"},
-    }
-
-    read = by_name["memory_read"]
-    assert read["description"] == (
-        "Read one memory note by id or path, optionally a 1-based line range, "
-        "with incoming backlinks. Provide either id or path."
-    )
-    assert read["parameters"]["required"] == []
-    assert read["parameters"]["properties"] == {
-        "id": {"type": "string"},
-        "path": {"type": "string"},
-        "start_line": {"type": "integer"},
-        "end_line": {"type": "integer"},
-        "confirm": {"type": "boolean"},
-        "character": {"type": "string"},
-    }
-
+    assert by_name["memory_list"]["parameters"]["required"] == []
+    assert by_name["memory_recall"]["parameters"]["required"] == ["query"]
+    assert by_name["memory_grep"]["parameters"]["required"] == ["query"]
+    assert by_name["memory_read"]["parameters"]["required"] == []
     assert by_name["memory_write"]["parameters"]["required"] == [
         "category",
         "title",

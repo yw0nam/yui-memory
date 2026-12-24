@@ -33,7 +33,7 @@ Times are RFC 3339 with an offset (`2026-01-31T21:00:00+09:00`). `core/SOUL.md` 
 
 ## Finding a memory
 
-- By meaning: `memory_recall`. Add `explicit: true` when the user asks about the subject directly.
+- By meaning: `memory_recall`. Set `scope: "private"` when you talk with the user alone, and add `explicit: true` when they ask about the subject directly.
 - By exact words, such as a name or a quoted promise: `memory_grep`.
 - By browsing: `memory_list`, then `memory_read`.
 
