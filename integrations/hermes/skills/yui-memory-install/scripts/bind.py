@@ -14,14 +14,19 @@ def read_lines(path: Path) -> list[str]:
     return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
 
+def name_of(line: str) -> str:
+    return line.split("=", 1)[0].removeprefix("export ").strip()
+
+
 def write_values(path: Path, values: dict[str, str]) -> None:
-    kept = [line for line in read_lines(path) if line.split("=", 1)[0].strip() not in values]
+    path = path.resolve()
+    kept = [line for line in read_lines(path) if name_of(line) not in values]
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
-        out.truncate()
+    temp = path.with_name(path.name + ".tmp")
+    temp.unlink(missing_ok=True)
+    with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
         out.write("\n".join([*kept, *(f"{k}={v}" for k, v in values.items())]) + "\n")
+    os.replace(temp, path)
 
 
 def main() -> None:
@@ -34,7 +39,7 @@ def main() -> None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.character):
         parser.error("character: use lowercase letters, digits, _ and -")
 
-    raw = next((line for line in read_lines(args.server_env) if line.startswith(f"{KEYS}=")), f"{KEYS}=[]")
+    raw = next((line for line in reversed(read_lines(args.server_env)) if name_of(line) == KEYS), f"{KEYS}=[]")
     bindings = json.loads(raw.split("=", 1)[1])
     key = next((b["key"] for b in bindings if b["character"] == args.character), None)
     if key is None:

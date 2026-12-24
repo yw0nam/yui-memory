@@ -40,3 +40,18 @@ def test_bind_gives_each_character_its_own_key(tmp_path: Path) -> None:
 def test_bind_again_keeps_the_key(tmp_path: Path) -> None:
     first = bind(tmp_path, "alice", "a")
     assert bind(tmp_path, "alice", "a")[:2] == first[:2]
+
+
+def test_bind_replaces_export_lines_and_follows_a_symlink(tmp_path: Path) -> None:
+    real = tmp_path / "real.env"
+    real.write_text("# note\nexport YUI_MEMORY_API_KEY=old\nYUI_MEMORY_API_KEY=older\n")
+    (tmp_path / "a.env").symlink_to(real)
+
+    bindings, _, _ = bind(tmp_path, "alice", "a")
+
+    assert (tmp_path / "a.env").is_symlink()
+    assert real.read_text().splitlines() == [
+        "# note",
+        "YUI_MEMORY_URL=http://127.0.0.1:8090",
+        f"YUI_MEMORY_API_KEY={bindings[0]['key']}",
+    ]
