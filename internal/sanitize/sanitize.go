@@ -11,7 +11,7 @@ const signalPayloadLimit = 300
 
 var (
 	clientContextTagRe = regexp.MustCompile(`(?i)</?client_context>`)
-	postHistoryRe      = regexp.MustCompile(`(?is)<post_history_instructions>.*?</post_history_instructions>`)
+	postHistoryRe      = regexp.MustCompile(`(?ims)^<post_history_instructions>.*?</post_history_instructions>`)
 )
 
 func CleanQuery(raw string) string {

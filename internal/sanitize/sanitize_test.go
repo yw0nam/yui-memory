@@ -142,8 +142,12 @@ What should I have for dinner?`
 		t.Errorf("CleanQuery() = %q, want %q", got, want)
 	}
 
-	unclosed := "what does <post_history_instructions> do?"
-	if got := CleanQuery(unclosed); got != unclosed {
-		t.Errorf("CleanQuery() = %q, want %q", got, unclosed)
+	for _, typed := range []string{
+		"what does <post_history_instructions> do?",
+		"what does <post_history_instructions>x</post_history_instructions> mean?",
+	} {
+		if got := CleanQuery(typed); got != typed {
+			t.Errorf("CleanQuery() = %q, want %q", got, typed)
+		}
 	}
 }
