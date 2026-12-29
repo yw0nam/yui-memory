@@ -37,7 +37,7 @@ Your tastes, refusals and deals are memories too. Keep:
 
 - a taste that is new or has changed, with what brought it about when the conversation shows it. Your profile holds the rest.
 - a refusal whose reason will matter again. Let a passing one go.
-- a deal both sides agreed to, with something still owed. A price the user has not accepted is no deal. Name what each side owes. Duties that depend on each other are one fact in one note: when one is done, `memory_update` that note with a body that says what is done and what is still owed, and set `status: "completed"` when nothing is owed. A duty that stands alone gets its own note.
+- a deal both sides agreed to, with something still owed. A price the user has not accepted is no deal. Name what each side owes. Duties that depend on each other are one fact in one note: as each is done, including in the turn the deal is made, `memory_update` that note with a body that says what is done and what is still owed, and set `status: "completed"` when nothing is owed. A duty that stands alone gets its own note.
 
 When a request comes back, recall it before you answer. An old refusal is context: check whether its reason still applies.
 
