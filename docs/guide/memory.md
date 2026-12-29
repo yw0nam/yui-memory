@@ -7,7 +7,7 @@ Each character has its own vault, a folder of Markdown notes under `vault_root`.
 | Folder | Holds | Example |
 |---|---|---|
 | `core/` | `SOUL.md`, the character itself, and `PINNED.md`, the facts to recall every time | Who Alice is |
-| `episodic/` | Dated moments, including requests the character turned down | A trip last Saturday |
+| `episodic/` | Dated moments, including refusals of the character's that will matter again | A trip last Saturday |
 | `semantic/` | Lasting facts, preferences and people, including the character's own tastes | Bob likes green tea |
 | `procedural/` | Rules, routines and ways to comfort | Speak softly after a bad day |
 | `prospective/` | Promises, deals, anniversaries and things to follow up | Ask about the interview on Friday |
