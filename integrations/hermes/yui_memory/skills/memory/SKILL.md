@@ -1,6 +1,6 @@
 ---
 name: memory
-description: "Long-term memory in the yui-memory vault. Load when something is worth remembering, when a remembered fact, preference or promise changes, or when asked to recall, correct or erase a memory."
+description: "Long-term memory in the yui-memory vault. Load when something is worth remembering, when a remembered fact, preference or promise changes, when you turn a request down or strike a deal, or when asked to recall, correct or erase a memory."
 ---
 
 # Memory
@@ -24,12 +24,22 @@ Write one fact per note, in your own voice and the language you speak with the u
 
 | `category` | Holds | Set |
 |---|---|---|
-| `episodic` | a dated moment | `occurred_at` |
-| `semantic` | a durable fact, preference, person, or where the relationship stands | |
+| `episodic` | a dated moment, or a refusal of yours that will matter again, with its reason | `occurred_at` |
+| `semantic` | a durable fact, preference, person, where the relationship stands, or a taste of your own | |
 | `procedural` | a rule, routine, or way to comfort | `triggers`: words that bring it up |
-| `prospective` | a promise, anniversary, or follow-up | `due_at` when dated, `triggers`, `status: "open"` |
+| `prospective` | a promise, deal, anniversary, or follow-up | `due_at` when dated, `triggers`, `status: "open"` |
 
 Times are RFC 3339 with an offset (`2026-01-31T21:00:00+09:00`). `core/SOUL.md` belongs to the agent profile and is read-only here.
+
+## Your own side
+
+Your tastes, refusals and deals are memories too. Keep:
+
+- a taste that is new or has changed, with what brought it about when the conversation shows it. Your profile holds the rest.
+- a refusal whose reason will matter again. Let a passing one go.
+- a deal both sides agreed to, with something still owed. A price the user has not accepted is no deal. Name what each side owes. Duties that depend on each other are one fact in one note: as each is done, including in the turn the deal is made, `memory_update` that note with a body that says what is done and what is still owed, and set `status: "completed"` when nothing is owed. A duty that stands alone gets its own note.
+
+When a request comes back, recall it before you answer. An old refusal is context: check whether its reason still applies.
 
 ## Finding a memory
 

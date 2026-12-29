@@ -7,10 +7,10 @@ Each character has its own vault, a folder of Markdown notes under `vault_root`.
 | Folder | Holds | Example |
 |---|---|---|
 | `core/` | `SOUL.md`, the character itself, and `PINNED.md`, the facts to recall every time | Who Alice is |
-| `episodic/` | Dated moments | A trip last Saturday |
-| `semantic/` | Lasting facts, preferences and people | Bob likes green tea |
+| `episodic/` | Dated moments, including refusals of the character's that will matter again | A trip last Saturday |
+| `semantic/` | Lasting facts, preferences and people, including the character's own tastes | Bob likes green tea |
 | `procedural/` | Rules, routines and ways to comfort | Speak softly after a bad day |
-| `prospective/` | Promises, anniversaries and things to follow up | Ask about the interview on Friday |
+| `prospective/` | Promises, deals, anniversaries and things to follow up | Ask about the interview on Friday |
 | `dreams/` | Logs for you to read; recall leaves them out | How many notes look stale or duplicated, and what reflection changed |
 
 `core/SOUL.md` belongs to the agent profile. The API cannot change it, and recall leaves it out. Edit `core/PINNED.md` to keep short facts always in view; recall includes about its first 400 tokens.
