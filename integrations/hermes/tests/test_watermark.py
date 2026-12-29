@@ -21,8 +21,9 @@ def test_reads_each_yui_turn_once(tmp_path) -> None:
         db.executemany(
             "insert into messages values (?, ?, ?, ?)",
             [
-                ("s1", "user", "<client_context>\nsignal [ci @ 09:00]: build passed\n</client_context>\nI like tea.", 1000.0),
+                ("s1", "user", "<observation>\nsignal [ci @ 09:00]: build passed\n</observation>\nI like tea.", 1000.0),
                 ("s1", "tool", "tool output", 1001.0),
+                ("s1", "user", "<client_context>\nbody: standing\n</client_context>\nI like coffee.", 1001.5),
                 ("s1", "assistant", "Noted.", 1002.5),
                 ("s2", "user", "cron prompt", 1003.0),
             ],
@@ -32,6 +33,7 @@ def test_reads_each_yui_turn_once(tmp_path) -> None:
         "watermark: (none)\n"
         "\n=== session s1\n"
         "[1970-01-01T00:16:40+00:00] user: I like tea.\n[signal] ci: build passed\n"
+        "[1970-01-01T00:16:41+00:00] user: I like coffee.\n"
         "[1970-01-01T00:16:42+00:00] assistant: Noted.\n"
         "\nlast: 1970-01-01T00:16:42.500000+00:00\n"
     )
