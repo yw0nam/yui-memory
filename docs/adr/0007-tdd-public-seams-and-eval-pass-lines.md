@@ -17,7 +17,7 @@ date: 2026-12-17
 ## 결정
 1. **확정된 6개 공개 테스트 심**:
    - **S1 (`internal/vault`)**: CRUD, `yaml.Node` 라운드트립, `SOUL.md` 403, 경로 탈출 차단, `supersedes`, `hard_delete`, `.yui-state.json` 워터마크.
-   - **S2 (`internal/index`)**: `Rebuild`/`Sync`, CJK trigram FTS5, `sqlite-vec` + 오프라인 폴백 + 차원 변경 비동기 재빌드, 허브 감쇠 그래프, 결정론적 트리거, `<client_context>` 정제, `recall_policy`, 5k 노트 p95 벤치마크.
+   - **S2 (`internal/index`)**: `Rebuild`/`Sync`, CJK trigram FTS5, `sqlite-vec` + 오프라인 폴백 + 차원 변경 비동기 재빌드, 허브 감쇠 그래프, 결정론적 트리거, `<observation>` 정제, `recall_policy`, 5k 노트 p95 벤치마크.
    - **S3 (`internal/httpapi`)**: 실제 `httptest.Server` + 임시 Vault/SQLite 대상 인증·격리·교차 읽기·JSON 계약.
    - **S4 (`internal/mcpapi`)**: 실제 MCP 클라이언트로 `/mcp` `initialize` → `tools/list` → `tools/call` 5개 툴 검증.
    - **S5 (`integrations/hermes`, `integrations/openclaw`)**: `pytest`/`vitest` + 가짜 HTTP 서버 대상 훅 순서·fail-open 검증.

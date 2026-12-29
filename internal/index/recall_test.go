@@ -244,7 +244,7 @@ func TestRecallSanitizesQuery(t *testing.T) {
 	if err := store.Rebuild(ctx, "alice", []model.Note{coffee, tool}); err != nil {
 		t.Fatalf("Rebuild() error = %v", err)
 	}
-	raw := "hello\n<client_context>\ntool: memory_search\n</client_context>\ncoffee time"
+	raw := "hello\n<observation>\ntool: memory_search\n</observation>\ncoffee time"
 	res, err := store.Recall(ctx, recallReq("alice", raw))
 	if err != nil {
 		t.Fatalf("Recall() error = %v", err)
@@ -256,10 +256,10 @@ func TestRecallSanitizesQuery(t *testing.T) {
 		t.Fatalf("coffee note missing after sanitize: %v", itemPaths(res))
 	}
 	if _, ok := findItem(res, "semantic/tool.md"); ok {
-		t.Fatalf("client_context noise matched tool note: %v", itemPaths(res))
+		t.Fatalf("observation noise matched tool note: %v", itemPaths(res))
 	}
 
-	noiseOnly, err := store.Recall(ctx, recallReq("alice", "<client_context>\ntool: memory_search\n</client_context>"))
+	noiseOnly, err := store.Recall(ctx, recallReq("alice", "<observation>\ntool: memory_search\n</observation>"))
 	if err != nil {
 		t.Fatalf("Recall(noise only) error = %v", err)
 	}
