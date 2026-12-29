@@ -14,7 +14,8 @@ from pathlib import Path
 HOME = Path(os.environ["HERMES_HOME"])
 MARK = HOME / "workspace" / "reflection" / "watermark"
 EPOCH = datetime.fromtimestamp(0, timezone.utc)
-CLIENT_CONTEXT = re.compile(r"<client_context>.*?</client_context>\s*", re.S)
+# Stored messages carry either block name.
+STATE_BLOCK = re.compile(r"<(observation|client_context)>.*?</\1>\s*", re.S)
 SIGNAL = re.compile(r"^signal \[([^ \]]+)[^\]]*\]: (.*)$", re.M)
 SIGNAL_CHARS = 400
 QUERY = """
@@ -32,10 +33,10 @@ def watermark():
 def visible_text(content):
     signals = [
         f"[signal] {source}: {payload[:SIGNAL_CHARS]}"
-        for block in CLIENT_CONTEXT.findall(content)
-        for source, payload in SIGNAL.findall(block)
+        for block in STATE_BLOCK.finditer(content)
+        for source, payload in SIGNAL.findall(block.group(0))
     ]
-    return "\n".join([CLIENT_CONTEXT.sub("", content).strip(), *signals]).strip()
+    return "\n".join([STATE_BLOCK.sub("", content).strip(), *signals]).strip()
 
 
 def read():

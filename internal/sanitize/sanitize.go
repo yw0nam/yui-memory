@@ -10,8 +10,8 @@ import (
 const signalPayloadLimit = 300
 
 var (
-	clientContextTagRe = regexp.MustCompile(`(?i)</?client_context>`)
-	postHistoryRe      = regexp.MustCompile(`(?ims)^<post_history_instructions>.*?</post_history_instructions>`)
+	observationTagRe = regexp.MustCompile(`(?i)</?observation>`)
+	postHistoryRe    = regexp.MustCompile(`(?ims)^<post_history_instructions>.*?</post_history_instructions>`)
 )
 
 func CleanQuery(raw string) string {
@@ -32,7 +32,7 @@ type contextFilter struct {
 
 func (f *contextFilter) processLine(line string) {
 	line = strings.TrimRight(line, "\r")
-	matches := clientContextTagRe.FindAllStringIndex(line, -1)
+	matches := observationTagRe.FindAllStringIndex(line, -1)
 	if len(matches) == 0 {
 		f.processSegment(line)
 		return
